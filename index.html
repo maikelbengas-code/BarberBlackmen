@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Blackmen">
 <meta name="application-name" content="Blackmen">
-<meta name="app-version" content="1.4.0">
+<meta name="app-version" content="1.5.0">
 <meta name="format-detection" content="telephone=no">
 <title>Blackmen Barbería</title>
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -115,6 +115,7 @@ input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-dat
 const { useState, useMemo, useEffect } = React;
 const LUCIDE = window.LucideReact || window.lucideReact || window['lucide-react'];
 const { ChevronDown, Calendar, Clock, User, Phone, Gift, PlusCircle, Search, CheckCircle, XCircle, MessageSquare, Copy, ExternalLink, Scissors, Users, TrendingUp, DollarSign, Filter, UserPlus, AlertTriangle, ChevronRight, Shield, Edit, Trash2, Check, Award, Sparkles, Percent, RefreshCw, Eye, Crown, Flame, Palette, Droplets, Lock, LogOut, Settings, UserCog, Wallet, Receipt, ImagePlus, Pencil, Package, LayoutDashboard } = LUCIDE;
+const Banknote = LUCIDE.Banknote || LUCIDE.HandCoins || LUCIDE.Wallet;
 const MoreIcon = LUCIDE.Menu || LUCIDE.LayoutGrid || ChevronDown;
 
 // --- INITIAL MOCK DATA ---
@@ -275,9 +276,9 @@ const INITIAL_USERS = [
 ];
 const ROLE_LABEL = { tecnico: 'Técnico (principal)', admin: 'Administrador', barbero: 'Barbero', caja: 'Caja', recepcion: 'Recepción' };
 const PERMS = {
-  tecnico: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'config'],
-  admin: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'config'],
-  recepcion: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'misganancias', 'config'],
+  tecnico: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'adelantos', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'config'],
+  admin: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'adelantos', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'config'],
+  recepcion: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'adelantos', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'misganancias', 'config'],
   caja: ['historial', 'clientes', 'mercaderia', 'inventario', 'pagos'],
   barbero: ['historial', 'misganancias'],
 };
@@ -322,9 +323,15 @@ const INITIAL_PAYMENTS = [
   { id: 'p3', date: daysAgo(5), barberId: 'b2', clientName: 'Roberto Gómez', concept: 'Barba VIP', method: 'Tarjeta', amount: 12000, bookingId: '' },
 ];
 // ===== Versiones de la app / web (subí el número cada vez que publiques un cambio) =====
-const APP_VERSION = '1.4.0';
-const APP_BUILD = '2026-11-26';
+const APP_VERSION = '1.5.0';
+const APP_BUILD = '2026-12-02';
 const CHANGELOG = [
+  { v: '1.5.0', date: '2026-12-02', notes: [
+    'Caja: ingresos separados en Efectivo y Transferencia (y Tarjeta), con detalle de cobros del día.',
+    'Caja: se quitó el saldo inicial; cada día cuenta solo sus propios movimientos.',
+    'Ventas: ahora se elige el método de pago (efectivo, transferencia o tarjeta).',
+    'Nuevo menú «Adelantos»: se dan adelantos a cada miembro del equipo y se ven sus consumos y lo que le queda a pagar. Se descuentan de su neto.',
+  ] },
   { v: '1.4.0', date: '2026-11-26', notes: [
     'Un Administrador puede vincularse a un barbero (Configuración > Usuarios) y alternar entre la vista Admin y la vista Barbero.',
   ] },
@@ -1325,6 +1332,8 @@ function App() {
   const [agendaDate, setAgendaDate] = useState(TODAY_STR);
   const [agendaAnchor, setAgendaAnchor] = useState(TODAY_STR);
   const [expenses, setExpenses] = usePersist('bm_expenses', []);
+  const [advances, setAdvances] = usePersist('bm_advances', []);
+  const [advForm, setAdvForm] = useState({ barberId: '', amount: '', method: 'Efectivo', date: TODAY_STR, note: '' });
   const [finPeriod, setFinPeriod] = useState('mes');
   const [gastoMonths, setGastoMonths] = useState(6);
   const [expForm, setExpForm] = useState({ date: TODAY_STR, category: EXPENSE_CATS[0], concept: '', amount: '' });
@@ -1405,7 +1414,7 @@ function App() {
   const [myDay, setMyDay] = useState('');
   const [finDay, setFinDay] = useState('');
   const [finType, setFinType] = useState('todos');
-  const [saleForm, setSaleForm] = useState({ type: 'venta', productId: 'pr1', qty: 1, barberId: '', date: TODAY_STR });
+  const [saleForm, setSaleForm] = useState({ type: 'venta', productId: 'pr1', qty: 1, barberId: '', date: TODAY_STR, method: 'Efectivo' });
   const me = users.find(u => u.id === currentUserId);
   const myLinked = !!(me && me.barberId && barbers.some(b => b.id === me.barberId));
   const myBarberId = myLinked ? me.barberId : (barbers[0] && barbers[0].id);
@@ -1437,9 +1446,23 @@ function App() {
     const barberId = consumo ? (saleForm.barberId || (barbers[0] && barbers[0].id)) : (saleForm.soldBy || '');
     if (typeof pr.stock === 'number' && qty > pr.stock) return alert('Stock insuficiente: quedan ' + pr.stock + ' unidades.');
     setProducts(products.map(q => q.id === pr.id && typeof q.stock === 'number' ? { ...q, stock: Math.max(0, q.stock - qty) } : q));
-    setSales([{ id: `s-${Date.now()}`, time: new Date().toTimeString().slice(0, 5), date: saleForm.date, type: saleForm.type, productId: pr.id, name: pr.name, qty, unitPrice: pr.price, total: qty * pr.price, barberId }, ...sales]);
+    setSales([{ id: `s-${Date.now()}`, time: new Date().toTimeString().slice(0, 5), date: saleForm.date, type: saleForm.type, productId: pr.id, name: pr.name, qty, unitPrice: pr.price, total: qty * pr.price, barberId, ...(consumo ? {} : { method: saleForm.method || 'Efectivo' }) }, ...sales]);
     setSaleForm({ ...saleForm, qty: 1 });
   };
+
+  const addAdvance = (e) => {
+    e.preventDefault();
+    const barberId = advForm.barberId || (barbers[0] && barbers[0].id);
+    const amount = Number(advForm.amount);
+    if (!barberId) return alert('Elegí a un miembro del equipo.');
+    if (!amount || amount <= 0) return alert('Ingresá un monto válido.');
+    const st = barberStats(barberId, statsPeriod, statsDay);
+    const disp = Math.max(0, st.net);
+    if (amount > disp && !window.confirm('El adelanto (' + fmt(amount) + ') es mayor a lo que tiene disponible en el período (' + fmt(disp) + '). ¿Registrarlo igual?')) return;
+    setAdvances([{ id: 'adv-' + Date.now(), date: advForm.date || TODAY_STR, time: new Date().toTimeString().slice(0, 5), barberId, amount, method: advForm.method || 'Efectivo', note: (advForm.note || '').trim() }, ...advances]);
+    setAdvForm({ ...advForm, barberId, amount: '', note: '' });
+  };
+  const delAdvance = (a) => { if (window.confirm('¿Eliminar este adelanto de ' + fmt(a.amount) + '?')) setAdvances(advances.filter(x => x.id !== a.id)); };
 
   const barberStats = (id, period, day) => {
     const inP = (d) => day ? d === day : inRange(d, period);
@@ -1449,6 +1472,7 @@ function App() {
     const pc = Number(commissions[id] ?? 50);
     const sold = sales.filter(x => x.type === 'venta' && x.barberId === id && inP(x.date));
     const cons = sales.filter(x => x.type === 'consumo' && x.barberId === id && inP(x.date)).reduce((a, x) => a + x.total, 0);
+    const adv = advances.filter(x => x.barberId === id && inP(x.date)).reduce((a, x) => a + Number(x.amount || 0), 0);
     const week = payments.filter(x => x.barberId === id && !x.voided && inRange(x.date, 'semana')).reduce((a, x) => a + x.amount, 0);
     const soldT = sold.reduce((a, x) => a + x.total, 0);
     const mem = barbers.find(x => x.id === id) || {};
@@ -1459,7 +1483,7 @@ function App() {
       isRec, base,
       clients: new Set(bks.map(x => x.clientId)).size,
       services: bks.reduce((a, x) => a + ((x.serviceIds || []).length || 1), 0),
-      total, pc, share, cons, net: share + base - cons,
+      total, pc, share, cons, adv, net: share + base - cons - adv,
       soldQty: sold.reduce((a, x) => a + Number(x.qty || 0), 0),
       soldTotal: sold.reduce((a, x) => a + x.total, 0),
       week, goal: Number(goals[id] || 0),
@@ -1478,6 +1502,7 @@ function App() {
       ...(st.isRec ? [['Salario base (del período)', fmt(st.base)]] : []),
       ['Productos vendidos', st.soldQty + (st.soldQty && role !== 'barbero' ? ' · ' + fmt(st.soldTotal) : '')],
       ['Consumo personal', '- ' + fmt(st.cons)],
+      ['Adelantos', '- ' + fmt(st.adv)],
     ];
     return (
       <div className="space-y-3">
@@ -1508,7 +1533,7 @@ function App() {
     const T = (k) => rows.reduce((a, r) => a + r.s[k], 0);
     const logo = new URL('logo.png', location.href).href;
     const own = role === 'barbero';
-    const tr = rows.map(r => '<tr><td class="n">' + esc(r.b.name) + '</td><td>' + r.s.clients + '</td><td>' + r.s.services + '</td>' + (own ? '' : '<td>' + fmt(r.s.total) + '</td>') + (own ? '' : '<td>' + r.s.pc + '%</td>') + '<td>' + fmt(r.s.share) + '</td><td>' + r.s.soldQty + '</td><td>- ' + fmt(r.s.cons) + '</td><td class="g">' + fmt(r.s.net) + '</td></tr>').join('');
+    const tr = rows.map(r => '<tr><td class="n">' + esc(r.b.name) + '</td><td>' + r.s.clients + '</td><td>' + r.s.services + '</td>' + (own ? '' : '<td>' + fmt(r.s.total) + '</td>') + (own ? '' : '<td>' + r.s.pc + '%</td>') + '<td>' + fmt(r.s.share) + '</td><td>' + r.s.soldQty + '</td><td>- ' + fmt(r.s.cons) + '</td><td>- ' + fmt(r.s.adv) + '</td><td class="g">' + fmt(r.s.net) + '</td></tr>').join('');
     const kpi = (own ? [['Clientes atendidos', T('clients')], ['Servicios realizados', T('services')], ['Mis ganancias', fmt(T('share'))], ['Ganancia neta', fmt(T('net'))]] : [['Clientes atendidos', T('clients')], ['Servicios realizados', T('services')], ['Producción total', fmt(T('total'))], ['Comisiones', fmt(T('share'))]]).map(k => '<div class="k"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>').join('');
     const html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte ' + esc(label) + ' - Blackmen Barbería</title><style>' +
       '@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font-family:Inter,Helvetica,Arial,sans-serif;color:#151515;background:#fff}' +
@@ -1518,8 +1543,8 @@ function App() {
       'tfoot td{background:#000!important;color:#fff;font-weight:700;border:0}tfoot td.g{color:#d4af37}.f{margin-top:22px;padding-top:10px;border-top:1px solid #d9d6cf;font-size:10.5px;color:#78716c;display:flex;justify-content:space-between}' +
       '.btn{position:fixed;right:18px;bottom:18px;background:#d4af37;color:#000;border:0;border-radius:10px;padding:12px 20px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body>' +
       '<div class="h"><img src="' + logo + '" alt="Blackmen Barbería" onerror="this.style.display=\'none\'"><div class="t"><h1>Reporte de rendimiento del equipo</h1><p>' + esc(label) + '</p></div></div>' +
-      '<div class="w"><div class="ks">' + kpi + '</div><table><thead><tr><th>Barbero</th><th>Clientes</th><th>Servicios</th>' + (own ? '' : '<th>Producción</th>') + '' + (own ? '' : '<th>Com. %</th>') + '<th>' + (own ? 'Mis ganancias' : 'Comisión') + '</th><th>Prod. vendidos</th><th>Consumo</th><th>Neto</th></tr></thead><tbody>' + tr +
-      '</tbody><tfoot><tr><td class="n">TOTAL</td><td>' + T('clients') + '</td><td>' + T('services') + '</td>' + (own ? '' : '<td>' + fmt(T('total')) + '</td>') + (own ? '' : '<td></td>') + '<td>' + fmt(T('share')) + '</td><td>' + T('soldQty') + '</td><td>- ' + fmt(T('cons')) + '</td><td class="g">' + fmt(T('net')) + '</td></tr></tfoot></table>' +
+      '<div class="w"><div class="ks">' + kpi + '</div><table><thead><tr><th>Barbero</th><th>Clientes</th><th>Servicios</th>' + (own ? '' : '<th>Producción</th>') + '' + (own ? '' : '<th>Com. %</th>') + '<th>' + (own ? 'Mis ganancias' : 'Comisión') + '</th><th>Prod. vendidos</th><th>Consumo</th><th>Adelantos</th><th>Neto</th></tr></thead><tbody>' + tr +
+      '</tbody><tfoot><tr><td class="n">TOTAL</td><td>' + T('clients') + '</td><td>' + T('services') + '</td>' + (own ? '' : '<td>' + fmt(T('total')) + '</td>') + (own ? '' : '<td></td>') + '<td>' + fmt(T('share')) + '</td><td>' + T('soldQty') + '</td><td>- ' + fmt(T('cons')) + '</td><td>- ' + fmt(T('adv')) + '</td><td class="g">' + fmt(T('net')) + '</td></tr></tfoot></table>' +
       '<div class="f"><span>Blackmen Barbería · Más que un corte, elevamos tu estilo</span><span>Generado el ' + new Date().toLocaleString('es-PY') + '</span></div></div>' +
       '<button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button></body></html>';
     const w = window.open('', '_blank');
@@ -1607,24 +1632,18 @@ function App() {
   };
   const cajaCalc = (day) => {
     const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
-    const ing = (d) => sum(payments.filter(x => !x.voided && x.date === d && x.method === 'Efectivo'), x => x.amount) + sum(sales.filter(x => x.type === 'venta' && x.date === d), x => x.total);
-    const egr = (d) => sum(expenses.filter(x => x.date === d), x => x.amount);
-    const hasOpen = (k) => cash[k] && cash[k].open !== undefined && cash[k].open !== '';
-    let open;
-    if (hasOpen(day)) open = Number(cash[day].open);
-    else {
-      const dates = [...new Set([...payments.map(x => x.date), ...sales.map(x => x.date), ...expenses.map(x => x.date)])].sort();
-      const man = Object.keys(cash).filter(k => k < day && hasOpen(k)).sort().pop();
-      open = man ? Number(cash[man].open) : 0;
-      dates.filter(d => d < day && (!man || d >= man)).forEach(d => { open += ing(d) - egr(d); });
-    }
+    const open = 0; // sin saldo inicial: cada día cuenta solo sus propios movimientos
+    const mOf = (x) => x.method || 'Efectivo';
     const pays = payments.filter(x => !x.voided && x.date === day);
     const vs = sales.filter(x => x.type === 'venta' && x.date === day);
     const exps = expenses.filter(x => x.date === day);
-    const inCash = sum(pays.filter(x => x.method === 'Efectivo'), x => x.amount) + sum(vs, x => x.total);
-    const inOther = sum(pays.filter(x => x.method !== 'Efectivo'), x => x.amount);
-    const out = sum(exps, x => x.amount);
-    return { open, inCash, inOther, out, final: open + inCash - out, pays, vs, exps };
+    const advs = advances.filter(x => x.date === day);
+    const byM = (m) => sum(pays.filter(x => x.method === m), x => x.amount) + sum(vs.filter(x => mOf(x) === m), x => x.total);
+    const inCash = byM('Efectivo'), inTransfer = byM('Transferencia'), inCard = byM('Tarjeta');
+    const advCash = sum(advs.filter(x => mOf(x) === 'Efectivo'), x => x.amount);
+    const advOther = sum(advs, x => x.amount) - advCash;
+    const out = sum(exps, x => x.amount) + advCash;
+    return { open, inCash, inTransfer, inCard, inOther: inTransfer + inCard, totalIn: inCash + inTransfer + inCard, advCash, advOther, out, final: open + inCash - out, pays, vs, exps, advs };
   };
   const renderCaja = () => {
     const c = cajaCalc(cajaDay);
@@ -1632,10 +1651,12 @@ function App() {
     const setRec = (patch) => setCash({ ...cash, [cajaDay]: { ...rec, ...patch } });
     const counted = rec.counted === undefined || rec.counted === '' ? null : Number(rec.counted);
     const diff = counted === null ? null : counted - c.final;
+    const bN = (id) => (barbers.find(x => x.id === id) || {}).name || '';
     const moves = [
       ...c.pays.map(x => ({ k: x.id, tag: 'Servicio', title: x.clientName, sub: (x.concept || 'Pago') + ' · ' + x.method, amt: x.amount, t: '' })),
-      ...c.vs.map(x => ({ k: x.id, tag: 'Venta', title: x.qty + ' × ' + x.name, sub: 'Efectivo', amt: x.total, t: x.time || '' })),
+      ...c.vs.map(x => ({ k: x.id, tag: 'Venta', title: x.qty + ' × ' + x.name, sub: x.method || 'Efectivo', amt: x.total, t: x.time || '' })),
       ...c.exps.map(x => ({ k: x.id, tag: 'Gasto', title: x.concept, sub: x.category, amt: -x.amount, t: '' })),
+      ...c.advs.map(x => ({ k: x.id, tag: 'Adelanto', title: bN(x.barberId), sub: (x.note || 'Adelanto') + ' · ' + (x.method || 'Efectivo') + ((x.method || 'Efectivo') === 'Efectivo' ? '' : ' (no sale de la caja)'), amt: -x.amount, t: x.time || '' })),
     ];
     const tile = (l, v, cls, sub) => <div className={'rounded-xl p-4 border ' + cls}><p className="text-[11px] opacity-80">{l}</p><p className="text-lg sm:text-xl font-bold text-white mt-1 break-words">{v}</p>{sub && <p className="text-[11px] text-neutral-500 mt-1">{sub}</p>}</div>;
     return (
@@ -1650,23 +1671,31 @@ function App() {
           </div>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-xl p-4 border bg-[#141414] border-[#2b2822]"><p className="text-[11px] text-neutral-500">Saldo inicial</p>
-            <input type="number" inputMode="numeric" value={rec.open ?? ''} placeholder={String(c.open)} onChange={e => setRec({ open: e.target.value })} className="w-full mt-1 bg-transparent text-lg sm:text-xl font-bold text-white outline-none border-b border-dashed border-neutral-600" />
-            <p className="text-[11px] text-neutral-500 mt-1">{rec.open !== undefined && rec.open !== '' ? 'Definido a mano' : 'Arrastra el cierre anterior'}</p></div>
-          {tile('Ingresos (efectivo)', fmt(c.inCash), 'bg-emerald-500/5 border-emerald-500/30 text-emerald-400', c.inOther ? '+ ' + fmt(c.inOther) + ' por transferencia/tarjeta' : '')}
-          {tile('Egresos', '- ' + fmt(c.out), 'bg-red-500/5 border-red-500/30 text-red-400')}
-          {tile('Saldo final', fmt(c.final), 'bg-[#d4af37]/10 border-[#d4af37]/50 text-[#d4af37]')}
+          {tile('Ingresos en efectivo', fmt(c.inCash), 'bg-emerald-500/5 border-emerald-500/30 text-emerald-400')}
+          {tile('Ingresos por transferencia', fmt(c.inTransfer), 'bg-blue-500/5 border-blue-500/30 text-blue-400', c.inCard ? '+ ' + fmt(c.inCard) + ' con tarjeta' : '')}
+          {tile('Egresos (efectivo)', '- ' + fmt(c.out), 'bg-red-500/5 border-red-500/30 text-red-400', c.advCash ? 'Incluye adelantos: ' + fmt(c.advCash) : '')}
+          {tile('Saldo final (efectivo)', fmt(c.final), 'bg-[#d4af37]/10 border-[#d4af37]/50 text-[#d4af37]')}
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className={CARD + ' lg:col-span-5 space-y-3'}>
-            <h3 className="text-white">Arqueo de caja</h3>
-            <div className="flex justify-between text-sm"><span className="text-neutral-400">Efectivo esperado</span><span className="text-white font-semibold">{fmt(c.final)}</span></div>
-            <div><label className={LBL}>Efectivo contado (Gs.)</label><input type="number" inputMode="numeric" value={rec.counted ?? ''} onChange={e => setRec({ counted: e.target.value })} className={INP} /></div>
-            {diff !== null && (
-              <div className={'rounded-xl p-3 text-sm font-semibold border ' + (diff === 0 ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400' : diff > 0 ? 'bg-blue-500/10 border-blue-500/40 text-blue-400' : 'bg-red-500/10 border-red-500/40 text-red-400')}>
-                {diff === 0 ? 'La caja cuadra' : diff > 0 ? 'Sobrante: ' + fmt(diff) : 'Faltante: ' + fmt(-diff)}
-              </div>
-            )}
+          <div className="lg:col-span-5 space-y-4">
+            <div className={CARD + ' space-y-2'}>
+              <h3 className="text-white">Cobros del día por método</h3>
+              {[['Efectivo', c.inCash], ['Transferencia', c.inTransfer], ['Tarjeta', c.inCard]].map(([l, v]) => (
+                <div key={l} className="flex justify-between text-sm"><span className="text-neutral-400">{l}</span><span className="text-white font-semibold">{fmt(v)}</span></div>
+              ))}
+              <div className="flex justify-between text-sm pt-2 border-t border-[#2b2822]"><span className="text-neutral-200 font-semibold">Total cobrado</span><span className="text-[#d4af37] font-bold">{fmt(c.totalIn)}</span></div>
+              {c.advOther > 0 && <p className="text-[11px] text-neutral-500">Adelantos pagados por transferencia: {fmt(c.advOther)} (no afectan el efectivo de la caja).</p>}
+            </div>
+            <div className={CARD + ' space-y-3'}>
+              <h3 className="text-white">Arqueo de caja</h3>
+              <div className="flex justify-between text-sm"><span className="text-neutral-400">Efectivo esperado</span><span className="text-white font-semibold">{fmt(c.final)}</span></div>
+              <div><label className={LBL}>Efectivo contado (Gs.)</label><input type="number" inputMode="numeric" value={rec.counted ?? ''} onChange={e => setRec({ counted: e.target.value })} className={INP} /></div>
+              {diff !== null && (
+                <div className={'rounded-xl p-3 text-sm font-semibold border ' + (diff === 0 ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400' : diff > 0 ? 'bg-blue-500/10 border-blue-500/40 text-blue-400' : 'bg-red-500/10 border-red-500/40 text-red-400')}>
+                  {diff === 0 ? 'La caja cuadra' : diff > 0 ? 'Sobrante: ' + fmt(diff) : 'Faltante: ' + fmt(-diff)}
+                </div>
+              )}
+            </div>
           </div>
           <div className={CARD + ' lg:col-span-7'}>
             <h3 className="text-white mb-3">Movimientos del día</h3>
@@ -1821,15 +1850,18 @@ function App() {
     const share = stt.share;
     const baseS = stt.base;
     const consT = cons.reduce((a, x) => a + x.total, 0);
+    const advs = advances.filter(x => x.barberId === barberId && inP(x.date)).sort((x, y) => y.date.localeCompare(x.date));
+    const advT = advs.reduce((a, x) => a + Number(x.amount || 0), 0);
     return (
       <div className="space-y-4">
         {withCards && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
             {role !== 'barbero' && <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">Cobrado en servicios</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(total)}</p><p className="text-[10px] text-neutral-600 mt-1">{pays.length} cobros</p></div>}
             {stt.isRec && <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">Salario base</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(baseS)}</p></div>}
             <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">{role === 'barbero' ? 'Mis ganancias' : 'Mi parte (' + pc + '%)'}</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share)}</p></div>
             <div className="bg-red-500/5 border border-red-500/30 rounded-xl p-3.5"><p className="text-[11px] text-red-400">Mis gastos (consumos)</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">- {fmt(consT)}</p></div>
-            <div className="bg-emerald-500/5 border border-emerald-500/30 rounded-xl p-3.5"><p className="text-[11px] text-emerald-400">Ganancia neta</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share + baseS - consT)}</p></div>
+            <div className="bg-orange-500/5 border border-orange-500/30 rounded-xl p-3.5"><p className="text-[11px] text-orange-400">Adelantos recibidos</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">- {fmt(advT)}</p><p className="text-[10px] text-neutral-600 mt-1">{advs.length} adelantos</p></div>
+            <div className="bg-emerald-500/5 border border-emerald-500/30 rounded-xl p-3.5"><p className="text-[11px] text-emerald-400">{role === 'barbero' ? 'Me queda por cobrar' : 'Neto a pagar'}</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share + baseS - consT - advT)}</p></div>
           </div>
         )}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1846,6 +1878,13 @@ function App() {
               {cons.map(x => <div key={x.id} className="py-2.5 flex justify-between gap-3 text-xs"><span className="text-neutral-400 truncate">{x.date} · {x.qty} × {x.name}</span><span className="text-red-400 font-semibold shrink-0">- {fmt(x.total)}</span></div>)}
               {cons.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin consumos en este período.</p>}
             </div>
+          </div>
+        </div>
+        <div className={CARD}>
+          <h3 className="text-white mb-3">Adelantos descontados</h3>
+          <div className="divide-y divide-neutral-800">
+            {advs.map(x => <div key={x.id} className="py-2.5 flex justify-between gap-3 text-xs"><span className="text-neutral-400 truncate">{x.date} · {x.note || 'Adelanto'} · {x.method || 'Efectivo'}</span><span className="text-orange-400 font-semibold shrink-0">- {fmt(x.amount)}</span></div>)}
+            {advs.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin adelantos en este período.</p>}
           </div>
         </div>
         {day && (
@@ -1911,6 +1950,7 @@ function App() {
     { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users },
     { id: 'servicios', label: 'Servicios', short: 'Servicios', icon: Scissors },
     { id: 'equipo', label: 'Barberos / Equipo', short: 'Equipo', icon: UserCog },
+    { id: 'adelantos', label: 'Adelantos', short: 'Adelantos', icon: Banknote },
     { id: 'mercaderia', label: 'Ventas', short: 'Ventas', icon: DollarSign },
     { id: 'inventario', label: 'Inventario', short: 'Inventario', icon: Package },
     { id: 'pagos', label: 'Caja', short: 'Caja', icon: Wallet },
@@ -3251,6 +3291,103 @@ function App() {
           );
         })()}
 
+        {/* ===== ADELANTOS (vinculado al equipo) ===== */}
+        {activeTab === 'adelantos' && (() => {
+          const bName = (id) => (barbers.find(x => x.id === id) || {}).name || '—';
+          const inP = (d) => statsDay ? d === statsDay : inRange(d, statsPeriod);
+          const cards = barbers.map(b => ({ b, st: barberStats(b.id, statsPeriod, statsDay) }));
+          const list = advances.filter(x => inP(x.date)).sort((x, y) => ((y.date || '') + (y.time || '')).localeCompare((x.date || '') + (x.time || '')));
+          const consList = sales.filter(x => x.type === 'consumo' && inP(x.date)).sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+          const totAdv = list.reduce((a, x) => a + Number(x.amount || 0), 0);
+          const totCons = consList.reduce((a, x) => a + Number(x.total || 0), 0);
+          const selId = advForm.barberId || (barbers[0] && barbers[0].id) || '';
+          const sel = cards.find(c => c.b.id === selId);
+          return (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h2 className="text-white">Adelantos del equipo</h2>
+                  <p className="text-xs text-neutral-500 mt-0.5">Registrá lo que se le adelanta a cada miembro. Se descuenta de su neto junto con sus consumos.</p>
+                </div>
+                <div className="inline-flex max-w-full overflow-x-auto no-scrollbar self-start sm:self-auto p-0.5 rounded-lg bg-[#141414] border border-[#2b2822]">
+                  {[['hoy', 'Hoy'], ['semana', 'Semana'], ['quincena', 'Quincena'], ['mes', 'Mes'], ['ano', 'Año']].map(([k, l]) => (
+                    <button key={k} onClick={() => { setStatsPeriod(k); setStatsDay(''); }} className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${!statsDay && statsPeriod === k ? 'bg-[#d4af37] text-black' : 'text-neutral-400 hover:text-white'}`}>{l}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+                <span>Ver un solo día:</span>
+                <input type="date" value={statsDay} onChange={e => setStatsDay(e.target.value)} className="bg-[#141414] border border-[#2b2822] rounded-lg px-2.5 py-1 text-[11px] text-neutral-200 outline-none focus:border-[#d4af37]" />
+                {statsDay && <button type="button" onClick={() => setStatsDay('')} className="text-[11px] text-neutral-400 hover:text-white">Quitar día</button>}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-orange-500/5 border border-orange-500/30 rounded-xl p-3.5"><p className="text-[11px] text-orange-400">Adelantos del período</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(totAdv)}</p><p className="text-[10px] text-neutral-600 mt-1">{list.length} adelantos</p></div>
+                <div className="bg-red-500/5 border border-red-500/30 rounded-xl p-3.5"><p className="text-[11px] text-red-400">Consumos del período</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(totCons)}</p><p className="text-[10px] text-neutral-600 mt-1">{consList.length} consumos</p></div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {cards.map(({ b, st }) => (
+                  <button key={b.id} type="button" onClick={() => setAdvForm({ ...advForm, barberId: b.id })} className={'text-left rounded-2xl p-4 space-y-3 border bg-[#141414] transition-all ' + (b.id === selId ? 'border-[#d4af37]' : 'border-[#2b2822] hover:border-[#d4af37]/60')}>
+                    <div className="flex items-center gap-3">
+                      <Avatar src={b.photo} name={b.name} size={40} />
+                      <div className="min-w-0"><p className="text-sm font-semibold text-white truncate">{b.name}</p><p className="text-[11px] text-neutral-500">{b.kind === 'recepcion' ? 'Recepción' : 'Barbero'}</p></div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-center">
+                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-white truncate">{fmt(st.share + st.base)}</p><p className="text-[10px] text-neutral-500">Ganado</p></div>
+                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-red-400 truncate">- {fmt(st.cons)}</p><p className="text-[10px] text-neutral-500">Consumos</p></div>
+                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-orange-400 truncate">- {fmt(st.adv)}</p><p className="text-[10px] text-neutral-500">Adelantos</p></div>
+                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-emerald-400 truncate">{fmt(st.net)}</p><p className="text-[10px] text-neutral-500">A pagar</p></div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-5">
+                  <form onSubmit={addAdvance} className={CARD + ' space-y-4'}>
+                    <h2 className="text-white">Dar un adelanto</h2>
+                    <div><label className={LBL}>Miembro del equipo</label>
+                      <select value={selId} onChange={e => setAdvForm({ ...advForm, barberId: e.target.value })} className={INP}>{barbers.map(x => <option key={x.id} value={x.id}>{x.name}{x.kind === 'recepcion' ? ' (Recepción)' : ''}</option>)}</select>
+                      {sel && <p className="text-[11px] text-neutral-500 mt-1.5">Disponible en el período: <span className="text-emerald-400 font-semibold">{fmt(Math.max(0, sel.st.net))}</span> · Consumos: <span className="text-red-400">{fmt(sel.st.cons)}</span></p>}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div><label className={LBL}>Monto (Gs.)</label><input type="number" min="0" inputMode="numeric" value={advForm.amount} onChange={e => setAdvForm({ ...advForm, amount: e.target.value })} className={INP} /></div>
+                      <div><label className={LBL}>Entregado por</label>
+                        <select value={advForm.method} onChange={e => setAdvForm({ ...advForm, method: e.target.value })} className={INP}><option>Efectivo</option><option>Transferencia</option></select></div>
+                    </div>
+                    <div><label className={LBL}>Fecha</label><input type="date" value={advForm.date} onChange={e => setAdvForm({ ...advForm, date: e.target.value })} className={INP} /></div>
+                    <div><label className={LBL}>Nota (opcional)</label><input value={advForm.note} onChange={e => setAdvForm({ ...advForm, note: e.target.value })} placeholder="Ej.: adelanto de quincena" className={INP} /></div>
+                    <button type="submit" className="w-full py-3 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black font-semibold text-sm">Registrar adelanto</button>
+                    <p className="text-[11px] text-neutral-500">Si se entrega en efectivo, también sale de la Caja del día.</p>
+                  </form>
+                </div>
+                <div className="lg:col-span-7 space-y-4">
+                  <div className={CARD}>
+                    <h3 className="text-white mb-3">Adelantos registrados</h3>
+                    <div className="divide-y divide-neutral-800">
+                      {list.map(x => (
+                        <div key={x.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                          <div className="min-w-0"><p className="text-white truncate">{bName(x.barberId)}</p><p className="text-neutral-500 truncate mt-0.5">{x.date}{x.time ? ' ' + x.time : ''} · {x.note || 'Adelanto'} · {x.method || 'Efectivo'}</p></div>
+                          <div className="flex items-center gap-2 shrink-0"><span className="text-orange-400 font-semibold">- {fmt(x.amount)}</span><button type="button" onClick={() => delAdvance(x)} title="Eliminar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button></div>
+                        </div>
+                      ))}
+                      {list.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin adelantos en este período.</p>}
+                    </div>
+                  </div>
+                  <div className={CARD}>
+                    <h3 className="text-white mb-3">Consumos del equipo</h3>
+                    <div className="divide-y divide-neutral-800">
+                      {consList.map(x => <div key={x.id} className="py-2.5 flex justify-between gap-3 text-xs"><span className="text-neutral-400 truncate">{x.date} · {bName(x.barberId)} · {x.qty} × {x.name}</span><span className="text-red-400 font-semibold shrink-0">- {fmt(x.total)}</span></div>)}
+                      {consList.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin consumos en este período.</p>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* ===== MERCADERÍA ===== */}
         {(activeTab === 'mercaderia' || activeTab === 'inventario') && (() => {
           const canEdit = role === 'tecnico' || role === 'admin' || role === 'recepcion';
@@ -3296,6 +3433,9 @@ function App() {
                       {saleForm.type === 'venta' && (
                         <div><label className={LBL}>Vendido por (opcional)</label><select value={saleForm.soldBy || ''} onChange={e => setSaleForm({ ...saleForm, soldBy: e.target.value })} className={INP}><option value="">Sin asignar</option>{barbers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
                       )}
+                      {saleForm.type === 'venta' && (
+                        <div><label className={LBL}>Método de pago</label><select value={saleForm.method || 'Efectivo'} onChange={e => setSaleForm({ ...saleForm, method: e.target.value })} className={INP}>{METHODS.map(m => <option key={m}>{m}</option>)}</select></div>
+                      )}
                       <div><label className={LBL}>Fecha</label><input type="date" value={saleForm.date} onChange={e => setSaleForm({ ...saleForm, date: e.target.value })} className={INP} /></div>
                       <button type="submit" className="w-full py-3 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black font-semibold text-sm">Registrar</button>
                     </form></div>
@@ -3311,7 +3451,7 @@ function App() {
                               <td className="py-2.5 pr-3 text-white">{x.name}</td>
                               <td className="py-2.5 pr-3 text-neutral-300">{x.qty}</td>
                               <td className="py-2.5 pr-3 text-white font-semibold whitespace-nowrap">{fmt(x.total)}</td>
-                              <td className="py-2.5 text-neutral-400">{x.type === 'consumo' ? 'Consumo · ' + bName(x.barberId) : (bName(x.barberId) || '—')}</td>
+                              <td className="py-2.5 text-neutral-400">{x.type === 'consumo' ? 'Consumo · ' + bName(x.barberId) : (bName(x.barberId) || '—') + (x.method && x.method !== 'Efectivo' ? ' · ' + x.method : '')}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -3380,13 +3520,13 @@ function App() {
             <div className={CARD + ' space-y-3 border-red-500/30'}>
               <div>
                 <h2 className="text-white">Empezar desde cero</h2>
-                <p className="text-xs text-neutral-500 mt-1">Borra clientes, turnos, cobros, ventas y consumos, gastos, caja y metas para que todas las estadísticas y porcentajes queden en 0. Se conservan el equipo, los servicios, el inventario, los usuarios y los horarios. Descargá un respaldo antes.</p>
+                <p className="text-xs text-neutral-500 mt-1">Borra clientes, turnos, cobros, ventas y consumos, adelantos, gastos, caja y metas para que todas las estadísticas y porcentajes queden en 0. Se conservan el equipo, los servicios, el inventario, los usuarios y los horarios. Descargá un respaldo antes.</p>
               </div>
               <button type="button" onClick={() => {
                 if (role !== 'tecnico') return;
-                if (!confirm('Se borrarán clientes, turnos, cobros, ventas, gastos, caja y metas. Esta acción no se puede deshacer. ¿Continuar?')) return;
+                if (!confirm('Se borrarán clientes, turnos, cobros, ventas, adelantos, gastos, caja y metas. Esta acción no se puede deshacer. ¿Continuar?')) return;
                 if ((prompt('Para confirmar escribí CERO') || '').trim().toUpperCase() !== 'CERO') return alert('No se borró nada.');
-                setBookings([]); setPayments([]); setClients([]); setSales([]); setExpenses([]); setCash({}); setGoals({});
+                setBookings([]); setPayments([]); setClients([]); setSales([]); setExpenses([]); setCash({}); setGoals({}); setAdvances([]);
                 alert('Listo. Todo quedó en cero.');
               }} className="px-4 py-2.5 rounded-xl border border-red-600 text-red-400 hover:bg-red-500/10 text-sm font-semibold">Poner todo en cero</button>
             </div>
@@ -4012,6 +4152,7 @@ function App() {
                   {st.isRec && <div className="flex justify-between text-sm"><span className="text-neutral-400">Salario base (del período)</span><span className="font-semibold text-white">{fmt(st.base)}</span></div>}
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Parte del barbero</span><span className="font-semibold text-white">{fmt(st.share)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Consumos (mercadería)</span><span className="font-semibold text-red-400">- {fmt(st.cons)}</span></div>
+                  <div className="flex justify-between text-sm"><span className="text-neutral-400">Adelantos</span><span className="font-semibold text-orange-400">- {fmt(st.adv)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-200 font-semibold">Neto del barbero</span><span className="font-bold text-emerald-400">{fmt(st.net)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Parte de la barbería</span><span className="font-semibold text-white">{fmt(st.total - st.share)}</span></div>
                 </div>
