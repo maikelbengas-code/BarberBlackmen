@@ -329,7 +329,7 @@ const CHANGELOG = [
   { v: '1.5.0', date: '2026-12-02', notes: [
     'Caja: ingresos separados en Efectivo y Transferencia (y Tarjeta), con detalle de cobros del día.',
     'Caja: se quitó el saldo inicial; cada día cuenta solo sus propios movimientos.',
-    'Ventas: ahora se elige el método de pago (efectivo, transferencia o tarjeta).',
+    'Ventas: se elige el método de pago y se puede modificar el monto, cambiar efectivo/transferencia o eliminar una venta o consumo.',
     'Nuevo menú «Adelantos»: se dan adelantos a cada miembro del equipo y se ven sus consumos y lo que le queda a pagar. Se descuentan de su neto.',
   ] },
   { v: '1.4.0', date: '2026-11-26', notes: [
@@ -1450,6 +1450,18 @@ function App() {
     setSaleForm({ ...saleForm, qty: 1 });
   };
 
+  const [editSale, setEditSale] = useState(null);
+  const saveEditSale = () => {
+    const total = Number(editSale.total);
+    if (!total || total <= 0) return alert('Ingresá un monto válido.');
+    setSales(sales.map(x => x.id === editSale.id ? { ...x, total, unitPrice: Math.round(total / (Number(x.qty) || 1)), ...(x.type === 'venta' ? { method: editSale.method || 'Efectivo' } : {}) } : x));
+    setEditSale(null);
+  };
+  const deleteSale = (x) => {
+    if (!window.confirm('¿Eliminar este registro (' + x.qty + ' × ' + x.name + ' · ' + fmt(x.total) + ')? Se devuelve la cantidad al stock.')) return;
+    setProducts(products.map(q => q.id === x.productId && typeof q.stock === 'number' ? { ...q, stock: q.stock + Number(x.qty || 0) } : q));
+    setSales(sales.filter(q => q.id !== x.id));
+  };
   const addAdvance = (e) => {
     e.preventDefault();
     const barberId = advForm.barberId || (barbers[0] && barbers[0].id);
@@ -3443,7 +3455,7 @@ function App() {
                     <h3 className="text-white mb-3">Últimas ventas</h3>
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
-                        <thead><tr className="text-left text-neutral-500"><th className="py-2 pr-3 font-medium">Hora</th><th className="py-2 pr-3 font-medium">Producto</th><th className="py-2 pr-3 font-medium">Cant.</th><th className="py-2 pr-3 font-medium">Total</th><th className="py-2 font-medium">Vendedor</th></tr></thead>
+                        <thead><tr className="text-left text-neutral-500"><th className="py-2 pr-3 font-medium">Hora</th><th className="py-2 pr-3 font-medium">Producto</th><th className="py-2 pr-3 font-medium">Cant.</th><th className="py-2 pr-3 font-medium">Total</th><th className="py-2 pr-3 font-medium">Vendedor</th><th className="py-2 font-medium text-right">Acciones</th></tr></thead>
                         <tbody className="divide-y divide-neutral-800">
                           {recent.map(x => (
                             <tr key={x.id}>
@@ -3452,6 +3464,10 @@ function App() {
                               <td className="py-2.5 pr-3 text-neutral-300">{x.qty}</td>
                               <td className="py-2.5 pr-3 text-white font-semibold whitespace-nowrap">{fmt(x.total)}</td>
                               <td className="py-2.5 text-neutral-400">{x.type === 'consumo' ? 'Consumo · ' + bName(x.barberId) : (bName(x.barberId) || '—') + (x.method && x.method !== 'Efectivo' ? ' · ' + x.method : '')}</td>
+                              <td className="py-2.5 text-right whitespace-nowrap">
+                                <button type="button" onClick={() => setEditSale({ id: x.id, type: x.type, name: x.name, total: String(x.total), method: x.method || 'Efectivo' })} title="Modificar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-400 hover:text-white mr-1.5"><Pencil className="w-3.5 h-3.5" /></button>
+                                <button type="button" onClick={() => deleteSale(x)} title="Eliminar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -4169,6 +4185,25 @@ function App() {
           </div>
         );
       })()}
+
+      {editSale && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditSale(null)}>
+          <div className="bg-[#141414] border border-[#2b2822] w-full max-w-sm rounded-xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
+            <h3 className="text-white">Modificar {editSale.type === 'consumo' ? 'consumo' : 'venta'}</h3>
+            <p className="text-xs text-neutral-500 -mt-2">{editSale.name}</p>
+            <div><label className={LBL}>Monto total (Gs.)</label><input type="number" min="0" inputMode="numeric" value={editSale.total} onChange={e => setEditSale({ ...editSale, total: e.target.value })} className={INP} /></div>
+            {editSale.type === 'venta' && (
+              <div><label className={LBL}>Método de pago</label>
+                <div className="grid grid-cols-3 gap-2">{METHODS.map(m => <button key={m} type="button" onClick={() => setEditSale({ ...editSale, method: m })} className={'py-2 rounded-xl text-xs border ' + (editSale.method === m ? 'bg-[#d4af37] text-black border-[#d4af37] font-semibold' : 'border-[#2b2822] text-neutral-400')}>{m}</button>)}</div>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setEditSale(null)} className="py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cancelar</button>
+              <button type="button" onClick={saveEditSale} className="py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Guardar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {receiptView && (
         <div className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4" onClick={() => setReceiptView(null)}>
