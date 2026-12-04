@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Blackmen">
 <meta name="application-name" content="Blackmen">
-<meta name="app-version" content="1.5.0">
+<meta name="app-version" content="1.5.3">
 <meta name="format-detection" content="telephone=no">
 <title>Blackmen Barbería</title>
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -28,7 +28,25 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-<style>html,body{background:#000;margin:0}</style>
+<script>
+/* ===== Estilo de las pantallas de carga y acceso =====
+   'navidad' = estilo navideño (fondo blanco).  'clasico' = estilo 1 (el de siempre).
+   Para volver al estilo 1 basta cambiar la palabra de la línea siguiente por 'clasico'.
+   Para probar sin tocar nada: abrir la web con ?estilo=1 (clásico) o ?estilo=navidad. */
+window.ESTILO_BASE = 'navidad';
+/* Fondo del estilo navideño: 'negro' o 'blanco'. */
+window.FONDO_NAVIDAD = 'negro';
+(function () {
+  var e = window.ESTILO_BASE;
+  try { var q = new URLSearchParams(location.search).get('estilo'); if (q === '1' || q === 'clasico') e = 'clasico'; else if (q === 'navidad') e = 'navidad'; } catch (_) {}
+  var f = window.FONDO_NAVIDAD;
+  try { var g = new URLSearchParams(location.search).get('fondo'); if (g === 'blanco' || g === 'negro') f = g; } catch (_) {}
+  window.ESTILO_PANTALLA = e;
+  window.FONDO_ACTUAL = f;
+  if (e === 'navidad' && f === 'blanco') document.documentElement.className += ' xmas';
+})();
+</script>
+<style>html,body{background:#000;margin:0}html.xmas,html.xmas body{background:#fff}#boot{display:none}html.xmas #boot{display:flex}</style>
 <style id="mobile-ux">
 /* ===== Ajustes para celulares (Android / iPhone). Solo se agrega, no se cambia el diseño ===== */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -110,7 +128,7 @@ input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-dat
 </style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"><div id="boot" style="min-height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#fff"><img src="logo.png" alt="" style="height:96px;width:auto"><p style="margin:0;font:600 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:#9f1d1d;opacity:.85">Felices fiestas</p></div></div>
 <script type="text/babel" data-presets="react">
 const { useState, useMemo, useEffect } = React;
 const LUCIDE = window.LucideReact || window.lucideReact || window['lucide-react'];
@@ -323,9 +341,27 @@ const INITIAL_PAYMENTS = [
   { id: 'p3', date: daysAgo(5), barberId: 'b2', clientName: 'Roberto Gómez', concept: 'Barba VIP', method: 'Tarjeta', amount: 12000, bookingId: '' },
 ];
 // ===== Versiones de la app / web (subí el número cada vez que publiques un cambio) =====
-const APP_VERSION = '1.5.0';
-const APP_BUILD = '2026-12-02';
+const APP_VERSION = '1.6.0';
+const APP_BUILD = '2026-12-04';
 const CHANGELOG = [
+  { v: '1.6.0', date: '2026-12-04', notes: [
+    'Caja: el concepto ahora se arma eligiendo los servicios directamente (el monto se suma solo y se puede corregir).',
+    'Ventas: nuevo campo «Cliente» para registrar a quién se vendió cada producto.',
+    'Agenda: se puede editar un turno por cobrar (hora, fecha, barbero y servicios).',
+    'Los turnos que quedan sin cobrar al cierre del día pasan a «Cancelado».',
+    'Versión y actualizaciones: solo las ve el Técnico.',
+  ] },
+  { v: '1.5.3', date: '2026-12-04', notes: [
+    'Carga y acceso vuelven al fondo negro, manteniendo el árbol, las luces y la nieve. El fondo blanco queda disponible (FONDO_NAVIDAD = "blanco").',
+  ] },
+  { v: '1.5.2', date: '2026-12-03', notes: [
+    'Carga y acceso en estilo navideño sobre fondo blanco: árbol más realista con adornos, luces y estrella, nieve suave y formulario en claro.',
+    'El resto de la app no cambia. Para volver al estilo 1 se cambia una sola palabra al inicio del archivo (ESTILO_BASE = "clasico").',
+  ] },
+  { v: '1.5.1', date: '2026-12-03', notes: [
+    'Estilo navideño en la pantalla de carga y en el acceso (luces, nieve, árbol con adornos y estrella brillante, y mensaje de fiestas). El resto de la app queda igual.',
+    'Para volver al estilo 1: cambiar ESTILO_BASE a "clasico" (o probarlo con ?estilo=1 en la dirección).',
+  ] },
   { v: '1.5.0', date: '2026-12-02', notes: [
     'Caja: ingresos separados en Efectivo y Transferencia (y Tarjeta), con detalle de cobros del día.',
     'Caja: se quitó el saldo inicial; cada día cuenta solo sus propios movimientos.',
@@ -542,6 +578,202 @@ aside button.bg-\\[\\#d4af37\\]::after { content: ''; position: absolute; inset:
 @media print { body * { visibility: hidden !important; } .print-area, .print-area * { visibility: visible !important; } .print-area { position: absolute; left: 0; top: 0; width: 100%; padding: 16px; background: #fff !important; } .print-area * { color: #000 !important; background: transparent !important; border-color: #999 !important; } .no-print { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 `;
+
+// ===== ESTILO DE PANTALLAS DE CARGA Y ACCESO =====
+// El interruptor está al inicio del archivo (window.ESTILO_BASE = 'navidad' o 'clasico').
+const ESTILO_PANTALLA = window.ESTILO_PANTALLA || 'navidad';
+const ES_NAVIDAD = ESTILO_PANTALLA === 'navidad';
+const ES_CLARO = ES_NAVIDAD && window.FONDO_ACTUAL === 'blanco'; // fondo blanco solo si se elige
+
+const XMAS_CSS = `
+.xmas-layer{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+.xmas-flake{position:absolute;top:-14px;border-radius:50%;background:#dfe7f0;box-shadow:0 0 3px rgba(148,163,184,.6);animation:xmas-fall linear infinite}
+@keyframes xmas-fall{0%{transform:translate3d(0,-6vh,0)}50%{transform:translate3d(16px,52vh,0)}100%{transform:translate3d(-10px,110vh,0)}}
+.xmas-bulb{position:absolute;width:8px;height:12px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;transform:translateX(-50%);animation:xmas-twinkle 3.2s ease-in-out infinite}
+.xmas-bulb::before{content:'';position:absolute;top:-4px;left:50%;width:4px;height:5px;margin-left:-2px;background:#4b5563;border-radius:1px}
+@keyframes xmas-twinkle{0%,100%{opacity:1}50%{opacity:.5}}
+html:not(.xmas) .xmas-label{color:#f26a6a}
+.xmas-dark .xmas-flake{background:#fff;box-shadow:0 0 6px rgba(255,255,255,.55)}
+.xmas-label{color:#9f1d1d;letter-spacing:.32em;text-transform:uppercase;font-size:11px;font-weight:600}
+@keyframes xmas-pulse{0%,100%{opacity:.6}50%{opacity:1}}
+.xmas-pulse{animation:xmas-pulse 2.6s ease-in-out infinite}
+.xmas-lite{animation:xmas-twinkle 3s ease-in-out infinite}
+.xmas-glow{transform-box:fill-box;transform-origin:center;animation:xmas-glow 3.4s ease-in-out infinite}
+@keyframes xmas-glow{0%,100%{opacity:.6;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
+.xmas-spark{transform-box:fill-box;transform-origin:center;animation:xmas-spark 2.6s ease-in-out infinite}
+@keyframes xmas-spark{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:.95;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.xmas-flake,.xmas-bulb,.xmas-pulse,.xmas-lite,.xmas-glow,.xmas-spark{animation:none}}
+`;
+const XmasBackdrop = React.memo(() => {
+  const colors = ['#b91c1c', '#2f7d4a', '#c9a227', '#b91c1c', '#2f7d4a', '#d6d3d1'];
+  const segs = 6, per = 4, W = 800;
+  let d = 'M0 2';
+  for (let k = 0; k < segs; k++) { const x0 = (W / segs) * k, x1 = (W / segs) * (k + 1); d += ' Q' + ((x0 + x1) / 2).toFixed(1) + ' 34 ' + x1.toFixed(1) + ' 2'; }
+  const bulbs = [];
+  for (let k = 0; k < segs; k++) for (let j = 0; j < per; j++) {
+    const t = (j + 0.5) / per, x = (W / segs) * (k + t), n = k * per + j;
+    bulbs.push({ left: (x / W) * 100, top: 2 + 64 * t * (1 - t) + 3, c: colors[n % colors.length], delay: (n % 6) * 0.35 });
+  }
+  const flakes = Array.from({ length: 28 }, (_, i) => ({ left: (i * 37 + 11) % 100, size: 3 + (i % 4), dur: 10 + (i % 7) * 1.7, delay: -((i % 11) * 1.5), op: 0.55 + (i % 4) * 0.1 }));
+  return (
+    <div className={'xmas-layer' + (ES_CLARO ? '' : ' xmas-dark')} aria-hidden="true">
+      <style>{XMAS_CSS}</style>
+      {flakes.map((f, i) => <span key={i} className="xmas-flake" style={{ left: f.left + '%', width: f.size, height: f.size, opacity: f.op, animationDuration: f.dur + 's', animationDelay: f.delay + 's' }} />)}
+      <div style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: 46 }}>
+        <svg style={{ position: 'absolute', left: 0, top: 0, width: '100%' }} height="46" viewBox="0 0 800 46" preserveAspectRatio="none"><path d={d} fill="none" stroke={ES_CLARO ? '#2f4f3a' : '#52525b'} strokeWidth="1.4" vectorEffect="non-scaling-stroke" /></svg>
+        {bulbs.map((b, i) => <span key={i} className="xmas-bulb" style={{ left: b.left + '%', top: b.top, background: b.c, boxShadow: '0 0 10px ' + b.c + (ES_CLARO ? '66' : 'aa'), animationDelay: b.delay + 's' }} />)}
+      </div>
+    </div>
+  );
+});
+
+const XmasTree = React.memo(({ className = 'h-40', uid = 'a' }) => {
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const CX = 110, id = (n) => 'xt-' + n + '-' + uid;
+  const tiers = [[34, 84, 28], [58, 122, 42], [88, 160, 57], [122, 198, 72], [158, 236, 88]];
+  const f1 = (n) => Math.round(n * 10) / 10;
+
+  // contorno irregular de cada piso: laterales con ramitas y borde inferior con ramas caídas
+  const shapes = tiers.map(([a, b, hw]) => {
+    const pts = [];
+    const steps = 8;
+    for (let k = 1; k <= steps; k++) { const t = k / steps; const out = k % 2 ? 0 : 2.2 + rnd() * 2.4; pts.push([CX - hw * t - out, a + (b - a) * t + (k % 2 ? 0 : 1.5)]); }
+    let d = 'M' + CX + ' ' + a;
+    pts.forEach(([x, y]) => { d += ' L' + f1(x) + ' ' + f1(y); });
+    const m = Math.max(5, Math.round(hw / 7.5));
+    const xl = CX - hw - 2, xr = CX + hw + 2, tips = [];
+    for (let j = 0; j <= m; j++) tips.push([xl + ((xr - xl) * j) / m, b + 4 + rnd() * 6 - (j === 0 || j === m ? 3 : 0)]);
+    for (let j = 1; j <= m; j++) {
+      const [x0] = tips[j - 1], [x1, y1] = tips[j];
+      d += ' Q' + f1((x0 + x1) / 2) + ' ' + f1(b - 3 - rnd() * 3) + ' ' + f1(x1) + ' ' + f1(y1);
+    }
+    for (let k = steps; k >= 1; k--) { const t = k / steps; const out = k % 2 ? 0 : 2.2 + rnd() * 2.4; d += ' L' + f1(CX + hw * t + out) + ' ' + f1(a + (b - a) * t + (k % 2 ? 0 : 1.5)); }
+    d += ' Z';
+    // agujas
+    let lite = '', dark = '';
+    for (let n = 0; n < 95; n++) {
+      const y = a + 6 + (b - a - 4) * rnd(), half = (hw + 2) * ((y - a) / (b - a)), x = CX + (rnd() * 2 - 1) * half, dir = x >= CX ? 1 : -1;
+      const seg = 'M' + f1(x) + ' ' + f1(y) + ' l' + f1(dir * (4 + rnd() * 5)) + ' ' + f1(3 + rnd() * 4) + ' ';
+      if (n % 2) lite += seg; else dark += seg;
+    }
+    return { a, b, hw, d, lite, dark };
+  });
+
+  // adornos: [piso, fracción vertical, fracción horizontal, color, radio]
+  const balls = [
+    [0, .62, -.35, 'g', 3.4], [0, .76, .35, 'r', 3.4],
+    [1, .66, -.5, 'r', 4], [1, .74, .15, 's', 4], [1, .84, .55, 'g', 4],
+    [2, .64, -.6, 'g', 4.4], [2, .72, -.05, 'r', 4.4], [2, .82, .5, 's', 4.4], [2, .9, -.4, 'r', 4.4],
+    [3, .64, .2, 'r', 4.6], [3, .7, -.55, 's', 4.6], [3, .8, .05, 'g', 4.6], [3, .88, .6, 'r', 4.6], [3, .9, -.25, 'g', 4.6],
+    [4, .64, -.15, 'g', 4.8], [4, .7, .55, 'r', 4.8], [4, .78, -.62, 's', 4.8], [4, .84, 0, 'r', 4.8], [4, .9, .38, 'g', 4.8], [4, .92, -.8, 's', 4.8],
+  ].map(([ti, fy, fx, c, r]) => { const [a, b, hw] = tiers[ti]; return { x: CX + hw * fy * fx, y: a + (b - a) * fy, c, r }; });
+
+  // guirnaldas de luces cálidas
+  const swags = tiers.slice(1).map(([a, b, hw]) => {
+    const y0 = a + (b - a) * .58, half = hw * .58 * .9, sag = 11 + hw / 12;
+    const P0 = [CX - half, y0], C = [CX, y0 + sag * 2 - 2], P2 = [CX + half, y0];
+    const pt = (t) => [(1 - t) * (1 - t) * P0[0] + 2 * (1 - t) * t * C[0] + t * t * P2[0], (1 - t) * (1 - t) * P0[1] + 2 * (1 - t) * t * C[1] + t * t * P2[1]];
+    return { d: 'M' + f1(P0[0]) + ' ' + f1(P0[1]) + ' Q' + f1(C[0]) + ' ' + f1(C[1]) + ' ' + f1(P2[0]) + ' ' + f1(P2[1]), lights: Array.from({ length: 7 }, (_, i) => pt(0.09 + i * 0.137)) };
+  });
+
+  const starPts = Array.from({ length: 10 }, (_, i) => { const r = i % 2 === 0 ? 14 : 6, an = (-90 + i * 36) * Math.PI / 180; return [110 + r * Math.cos(an), 24 + r * Math.sin(an)]; });
+  const star = starPts.map(([x, y]) => f1(x) + ',' + f1(y)).join(' ');
+  const gifts = [
+    { x: 30, y: 258, w: 30, h: 24, box: '#a61e1e', rib: '#d4af37' },
+    { x: 64, y: 268, w: 18, h: 14, box: '#1f5a3a', rib: '#d8dde3' },
+    { x: 148, y: 262, w: 26, h: 20, box: '#f1ede4', rib: '#b91c1c' },
+    { x: 177, y: 270, w: 16, h: 12, box: '#c9a227', rib: '#b91c1c' },
+  ];
+  const ballFill = { r: 'url(#' + id('br') + ')', g: 'url(#' + id('bg') + ')', s: 'url(#' + id('bs') + ')' };
+
+  return (
+    <svg viewBox="0 0 220 292" className={className + ' w-auto'} role="img" aria-label="Árbol de Navidad">
+      <defs>
+        <linearGradient id={id('foliage')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3f9150" /><stop offset=".55" stopColor="#1f6a38" /><stop offset="1" stopColor="#0f4426" /></linearGradient>
+        <linearGradient id={id('shadow')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".42" /></linearGradient>
+        <radialGradient id={id('br')} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#ff8a80" /><stop offset=".45" stopColor="#c62828" /><stop offset="1" stopColor="#6f1010" /></radialGradient>
+        <radialGradient id={id('bg')} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff0b3" /><stop offset=".45" stopColor="#d4af37" /><stop offset="1" stopColor="#7a5c0e" /></radialGradient>
+        <radialGradient id={id('bs')} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#ffffff" /><stop offset=".5" stopColor="#cfd6df" /><stop offset="1" stopColor="#68768a" /></radialGradient>
+        <radialGradient id={id('halo')}><stop offset="0" stopColor="#fff2b8" stopOpacity=".95" /><stop offset="1" stopColor="#ffd45a" stopOpacity="0" /></radialGradient>
+        <radialGradient id={id('starGlow')}><stop offset="0" stopColor="#ffd966" stopOpacity=".65" /><stop offset="1" stopColor="#ffd966" stopOpacity="0" /></radialGradient>
+        <linearGradient id={id('star')} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff4b8" /><stop offset=".5" stopColor="#f2c230" /><stop offset="1" stopColor="#b8860b" /></linearGradient>
+        <linearGradient id={id('pot')} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#8f1d1d" /><stop offset=".5" stopColor="#a82626" /><stop offset="1" stopColor="#5a0f0f" /></linearGradient>
+        <radialGradient id={id('ground')}><stop offset="0" stopColor="#000" stopOpacity=".2" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient>
+        {shapes.map((t, i) => <clipPath key={i} id={id('c' + i)}><path d={t.d} /></clipPath>)}
+      </defs>
+
+      <ellipse cx="110" cy="284" rx="100" ry="6" fill={'url(#' + id('ground') + ')'} />
+      <rect x="103" y="232" width="14" height="24" fill="#5b3a1e" />
+
+      {[4, 3, 2, 1, 0].map(i => {
+        const t = shapes[i];
+        return (
+          <g key={i}>
+            {i < 4 && <g clipPath={'url(#' + id('c' + (i + 1)) + ')'}><path d={t.d} transform="translate(0 7)" fill="#000" opacity=".34" /><path d={t.d} transform="translate(0 13)" fill="#000" opacity=".16" /></g>}
+            <path d={t.d} fill={'url(#' + id('foliage') + ')'} />
+            <g clipPath={'url(#' + id('c' + i) + ')'}>
+              <path d={'M' + CX + ' ' + (t.a - 2) + ' L' + (CX + t.hw + 12) + ' ' + (t.b + 14) + ' L' + CX + ' ' + (t.b + 14) + ' Z'} fill="#000" opacity=".2" />
+              <path d={'M' + CX + ' ' + (t.a - 2) + ' L' + (CX - t.hw - 12) + ' ' + (t.b + 14) + ' L' + (CX - t.hw * .35) + ' ' + (t.b + 14) + ' Z'} fill="#9be3a8" opacity=".09" />
+              <path d={t.dark} fill="none" stroke="#082e17" strokeWidth=".9" strokeLinecap="round" opacity=".55" />
+              <path d={t.lite} fill="none" stroke="#7fcf8c" strokeWidth=".8" strokeLinecap="round" opacity=".42" />
+              <rect x="0" y={t.b - 20} width="220" height="40" fill={'url(#' + id('shadow') + ')'} />
+            </g>
+            <path d={t.d} fill="none" stroke="#06301a" strokeWidth=".6" opacity=".55" />
+          </g>
+        );
+      })}
+
+      {swags.map((w, i) => (
+        <g key={i}>
+          <path d={w.d} fill="none" stroke="#15301f" strokeWidth=".7" opacity=".7" />
+          {w.lights.map(([x, y], j) => (
+            <g key={j} className="xmas-lite" style={{ animationDelay: ((i * 7 + j) * 0.37 % 3) + 's' }}>
+              <circle cx={x} cy={y} r="4.6" fill={'url(#' + id('halo') + ')'} />
+              <circle cx={x} cy={y + 1} r="1.5" fill={j % 3 === 1 ? '#ffd27a' : '#fff6cf'} />
+            </g>
+          ))}
+        </g>
+      ))}
+
+      {balls.map((b, i) => (
+        <g key={i}>
+          <path d={'M' + f1(b.x) + ' ' + f1(b.y - b.r - 4.5) + ' L' + f1(b.x) + ' ' + f1(b.y - b.r - 1)} stroke="#caa84a" strokeWidth=".6" fill="none" />
+          <rect x={f1(b.x - 1.7)} y={f1(b.y - b.r - 2.1)} width="3.4" height="2.6" rx=".6" fill="#d4af37" stroke="#7a5c0e" strokeWidth=".25" />
+          <circle cx={f1(b.x)} cy={f1(b.y)} r={b.r} fill={ballFill[b.c]} stroke="rgba(0,0,0,.28)" strokeWidth=".4" />
+          <ellipse cx={f1(b.x - b.r * .38)} cy={f1(b.y - b.r * .42)} rx={f1(b.r * .26)} ry={f1(b.r * .17)} fill="#fff" opacity=".8" transform={'rotate(-35 ' + f1(b.x - b.r * .38) + ' ' + f1(b.y - b.r * .42) + ')'} />
+        </g>
+      ))}
+
+      <path d="M88 252 H132 L127 277 H93 Z" fill={'url(#' + id('pot') + ')'} />
+      <rect x="85" y="248" width="50" height="6" rx="2" fill={'url(#' + id('bg') + ')'} stroke="#7a5c0e" strokeWidth=".4" />
+      <path d="M98 262 H122" stroke="#d4af37" strokeWidth=".8" opacity=".7" />
+
+      {gifts.map((g, i) => {
+        const cx = g.x + g.w / 2, bw = Math.max(3, g.w * .14);
+        return (
+          <g key={i}>
+            <rect x={g.x} y={g.y} width={g.w} height={g.h} rx="1.2" fill={g.box} />
+            <rect x={g.x + g.w * .62} y={g.y} width={g.w * .38} height={g.h} rx="1.2" fill="#000" opacity=".16" />
+            <rect x={g.x} y={g.y} width={g.w} height={g.h * .2} rx="1.2" fill="#fff" opacity=".16" />
+            <rect x={cx - bw / 2} y={g.y} width={bw} height={g.h} fill={g.rib} />
+            <rect x={g.x} y={g.y + g.h * .46} width={g.w} height={bw} fill={g.rib} opacity=".95" />
+            <ellipse cx={cx - 3.6} cy={g.y - 1.6} rx="3.6" ry="2.2" fill={g.rib} transform={'rotate(-24 ' + (cx - 3.6) + ' ' + (g.y - 1.6) + ')'} stroke="rgba(0,0,0,.2)" strokeWidth=".3" />
+            <ellipse cx={cx + 3.6} cy={g.y - 1.6} rx="3.6" ry="2.2" fill={g.rib} transform={'rotate(24 ' + (cx + 3.6) + ' ' + (g.y - 1.6) + ')'} stroke="rgba(0,0,0,.2)" strokeWidth=".3" />
+            <circle cx={cx} cy={g.y - 1} r="1.6" fill={g.rib} stroke="rgba(0,0,0,.25)" strokeWidth=".3" />
+          </g>
+        );
+      })}
+
+      <circle className="xmas-glow" cx="110" cy="24" r="30" fill={'url(#' + id('starGlow') + ')'} />
+      <polygon points={star} fill={'url(#' + id('star') + ')'} stroke="#a97c0a" strokeWidth=".7" strokeLinejoin="round" />
+      {starPts.map(([x, y], i) => { const n = starPts[(i + 1) % 10]; return <polygon key={i} points={'110,24 ' + f1(x) + ',' + f1(y) + ' ' + f1(n[0]) + ',' + f1(n[1])} fill={i % 2 ? '#7a5400' : '#ffffff'} opacity={i % 2 ? .16 : .28} />; })}
+      {[[84, 12, 4], [138, 14, 3.2], [110, -2, 3.4], [92, 40, 2.6], [130, 38, 2.6]].map(([x, y, r], i) => (
+        <path key={i} className="xmas-spark" style={{ animationDelay: (i * 0.5) + 's' }} d={'M' + x + ' ' + (y - r) + ' L' + (x + r * .22) + ' ' + (y - r * .22) + ' L' + (x + r) + ' ' + y + ' L' + (x + r * .22) + ' ' + (y + r * .22) + ' L' + x + ' ' + (y + r) + ' L' + (x - r * .22) + ' ' + (y + r * .22) + ' L' + (x - r) + ' ' + y + ' L' + (x - r * .22) + ' ' + (y - r * .22) + ' Z'} fill="#fff3b0" stroke="#e0b73a" strokeWidth=".25" />
+      ))}
+    </svg>
+  );
+});
 
 const Logo = ({ className = 'h-12' }) => {
   const [failed, setFailed] = useState(false);
@@ -1268,29 +1500,44 @@ function App() {
 
   const [payments, setPayments] = usePersist('bm_payments', []);
   const [commissions, setCommissions] = usePersist('bm_comm', { b1: 50, b2: 50, b3: 50 });
-  const [payForm, setPayForm] = useState({ bookingId: '', clientName: '', barberId: 'b1', method: 'Efectivo', amount: '', concept: '', date: TODAY_STR, receipt: '' });
+  const [payForm, setPayForm] = useState({ bookingId: '', clientName: '', barberId: 'b1', method: 'Efectivo', amount: '', concept: '', serviceIds: [], extra: '', date: TODAY_STR, receipt: '' });
 
   const pickBooking = (id) => {
     const b = bookings.find(x => x.id === id);
     if (!b) return setPayForm({ ...payForm, bookingId: '' });
-    setPayForm({ ...payForm, bookingId: id, clientName: b.clientName, barberId: b.barberId, amount: String(b.totalPrice), concept: b.serviceNames, date: b.date });
+    setPayForm({ ...payForm, bookingId: id, clientName: b.clientName, barberId: b.barberId, amount: String(b.totalPrice), concept: b.serviceNames, serviceIds: [...(b.serviceIds || [])], extra: '', date: b.date });
   };
-  const emptyPay = (barberId) => ({ bookingId: '', clientName: '', barberId, method: 'Efectivo', amount: '', concept: '', date: TODAY_STR, receipt: '' });
+  const emptyPay = (barberId) => ({ bookingId: '', clientName: '', barberId, method: 'Efectivo', amount: '', concept: '', serviceIds: [], extra: '', date: TODAY_STR, receipt: '' });
+  // Concepto del cobro: se eligen los servicios y el monto se suma solo (se puede corregir a mano)
+  const togglePayService = (id) => {
+    const cur = payForm.serviceIds || [];
+    const ids = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id];
+    const total = ids.reduce((a, sid) => a + Number((services.find(sv => sv.id === sid) || {}).price || 0), 0);
+    setPayForm({ ...payForm, serviceIds: ids, amount: ids.length ? String(total) : '' });
+  };
+  const payConceptOf = (f) => {
+    const names = (f.serviceIds || []).map(id => (services.find(sv => sv.id === id) || {}).name).filter(Boolean);
+    const extra = (f.extra || '').trim();
+    if (!names.length && !extra) return (f.concept || '').trim();
+    return [...names, extra].filter(Boolean).join(' + ');
+  };
   const savePayment = (e) => {
     e.preventDefault();
     const amount = Number(payForm.amount);
     if (!amount || amount <= 0) return alert('Ingrese un monto válido.');
-    if (!editingPayId && payments.some(x => !x.voided && x.date === payForm.date && x.amount === amount && (x.clientName || '').trim().toLowerCase() === (payForm.clientName || '').trim().toLowerCase() && (x.concept || '') === (payForm.concept || '')) && !confirm('Ya existe un pago idéntico ese día. ¿Registrarlo de todos modos?')) return;
+    const concept = payConceptOf(payForm);
+    const data = { ...payForm, concept };
+    if (!editingPayId && payments.some(x => !x.voided && x.date === payForm.date && x.amount === amount && (x.clientName || '').trim().toLowerCase() === (payForm.clientName || '').trim().toLowerCase() && (x.concept || '') === concept) && !confirm('Ya existe un pago idéntico ese día. ¿Registrarlo de todos modos?')) return;
     if (editingPayId) {
-      setPayments(payments.map(x => x.id === editingPayId ? { ...x, ...payForm, amount, clientName: payForm.clientName || 'Cliente' } : x));
+      setPayments(payments.map(x => x.id === editingPayId ? { ...x, ...data, amount, clientName: payForm.clientName || 'Cliente' } : x));
       setEditingPayId(null);
     } else {
-      setPayments([{ ...payForm, id: `p-${Date.now()}`, amount, clientName: payForm.clientName || 'Cliente' }, ...payments]);
+      setPayments([{ ...data, id: `p-${Date.now()}`, amount, clientName: payForm.clientName || 'Cliente' }, ...payments]);
       if (payForm.bookingId) handleUpdateBookingStatus(payForm.bookingId, 'Completado');
     }
     setPayForm(emptyPay(payForm.barberId));
   };
-  const editPayment = (pm) => { setEditingPayId(pm.id); setPayForm({ ...emptyPay(pm.barberId), ...pm, amount: String(pm.amount) }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const editPayment = (pm) => { setEditingPayId(pm.id); setPayForm({ ...emptyPay(pm.barberId), ...pm, amount: String(pm.amount), serviceIds: pm.serviceIds || [], extra: pm.serviceIds ? (pm.extra || '') : (pm.concept || '') }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const cancelEdit = () => { setEditingPayId(null); setPayForm(emptyPay(payForm.barberId)); };
   const voidPayment = (pm) => {
     if (!confirm('¿Anular este pago? Dejará de contar en los balances.')) return;
@@ -1338,6 +1585,7 @@ function App() {
   const [gastoMonths, setGastoMonths] = useState(6);
   const [expForm, setExpForm] = useState({ date: TODAY_STR, category: EXPENSE_CATS[0], concept: '', amount: '' });
   const [editingPayId, setEditingPayId] = useState(null);
+  const [payConceptOpen, setPayConceptOpen] = useState(false);
   const [receiptView, setReceiptView] = useState(null);
   const [newUser, setNewUser] = useState({ username: '', email: '', password: '', role: 'barbero' });
   const canPay = (PERMS[role] || []).includes('pagos');
@@ -1414,7 +1662,7 @@ function App() {
   const [myDay, setMyDay] = useState('');
   const [finDay, setFinDay] = useState('');
   const [finType, setFinType] = useState('todos');
-  const [saleForm, setSaleForm] = useState({ type: 'venta', productId: 'pr1', qty: 1, barberId: '', date: TODAY_STR, method: 'Efectivo' });
+  const [saleForm, setSaleForm] = useState({ type: 'venta', productId: 'pr1', qty: 1, barberId: '', clientName: '', date: TODAY_STR, method: 'Efectivo' });
   const me = users.find(u => u.id === currentUserId);
   const myLinked = !!(me && me.barberId && barbers.some(b => b.id === me.barberId));
   const myBarberId = myLinked ? me.barberId : (barbers[0] && barbers[0].id);
@@ -1446,15 +1694,64 @@ function App() {
     const barberId = consumo ? (saleForm.barberId || (barbers[0] && barbers[0].id)) : (saleForm.soldBy || '');
     if (typeof pr.stock === 'number' && qty > pr.stock) return alert('Stock insuficiente: quedan ' + pr.stock + ' unidades.');
     setProducts(products.map(q => q.id === pr.id && typeof q.stock === 'number' ? { ...q, stock: Math.max(0, q.stock - qty) } : q));
-    setSales([{ id: `s-${Date.now()}`, time: new Date().toTimeString().slice(0, 5), date: saleForm.date, type: saleForm.type, productId: pr.id, name: pr.name, qty, unitPrice: pr.price, total: qty * pr.price, barberId, ...(consumo ? {} : { method: saleForm.method || 'Efectivo' }) }, ...sales]);
-    setSaleForm({ ...saleForm, qty: 1 });
+    setSales([{ id: `s-${Date.now()}`, time: new Date().toTimeString().slice(0, 5), date: saleForm.date, type: saleForm.type, productId: pr.id, name: pr.name, qty, unitPrice: pr.price, total: qty * pr.price, barberId, ...(consumo ? {} : { method: saleForm.method || 'Efectivo', clientName: (saleForm.clientName || '').trim() }) }, ...sales]);
+    setSaleForm({ ...saleForm, qty: 1, clientName: '' });
   };
+
+  // ----- Editar un turno ya registrado (hora, fecha, barbero y servicios) mientras está por cobrar -----
+  const [editBk, setEditBk] = useState(null);
+  const openEditBooking = (b) => setEditBk({ id: b.id, clientName: b.clientName, date: b.date, time: b.time, barberId: b.barberId, serviceIds: [...(b.serviceIds || [])] });
+  const editBkTotals = useMemo(() => {
+    if (!editBk) return null;
+    let price = 0, duration = 0; const names = [];
+    editBk.serviceIds.forEach(id => { const sv = services.find(x => x.id === id); if (sv) { price += Number(sv.price) || 0; duration += Number(sv.duration) || 0; names.push(sv.name); } });
+    const ok = /^\d{2}:\d{2}$/.test(editBk.time || '');
+    return { price, duration, serviceNames: names.join(', '), endTime: ok ? toHHMM(toMin(editBk.time) + duration) : '--:--' };
+  }, [editBk, services]);
+  const editBkIssue = useMemo(() => {
+    if (!editBk || !editBkTotals) return null;
+    if (!editBk.serviceIds.length) return 'elegí al menos un servicio.';
+    if (!editBk.date || !editBk.time) return 'elegí fecha y hora.';
+    const sc = schedule[new Date(editBk.date + 'T12:00:00').getDay()];
+    if (!sc || !sc.on) return 'la barbería no atiende ese día.';
+    const st = toMin(editBk.time), en = st + editBkTotals.duration;
+    if (st < toMin(sc.open)) return `la atención comienza a las ${sc.open}.`;
+    if (en > toMin(sc.close)) return `el servicio (${editBkTotals.duration} min) no termina antes del cierre (${sc.close}).`;
+    const clash = bookings.find(x => x.id !== editBk.id && x.barberId === editBk.barberId && x.date === editBk.date && x.status !== 'Cancelado' && x.status !== 'Ausente' && st < toMin(x.time) + (Number(x.duration) || 0) && en > toMin(x.time));
+    if (clash) return `el barbero ya tiene un turno de ${clash.time} a ${clash.endTime || toHHMM(toMin(clash.time) + (Number(clash.duration) || 0))}.`;
+    return null;
+  }, [editBk, editBkTotals, bookings, schedule]);
+  const saveEditBooking = () => {
+    if (!editBk || editBkIssue) return;
+    const br = barbers.find(x => x.id === editBk.barberId);
+    setBookings(bookings.map(x => x.id === editBk.id ? { ...x, date: editBk.date, time: editBk.time, barberId: editBk.barberId, barberName: br ? br.name : x.barberName, serviceIds: [...editBk.serviceIds], serviceNames: editBkTotals.serviceNames, duration: editBkTotals.duration, endTime: editBkTotals.endTime, totalPrice: editBkTotals.price } : x));
+    setEditBk(null);
+  };
+
+  // ----- Cierre del día: lo que queda sin cobrar pasa a «Cancelado» -----
+  const cancelUnpaidBookings = (upTo, includeToday) => {
+    setBookings(prev => prev.map(b => (b.status === 'Pendiente' && (b.date < upTo || (includeToday && b.date === upTo))) ? { ...b, status: 'Cancelado', autoCancelled: true } : b));
+  };
+  useEffect(() => {
+    const check = () => {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const sc = schedule[now.getDay()];
+      const afterClose = !!sc && !!sc.on && (now.getHours() * 60 + now.getMinutes() >= toMin(sc.close));
+      const stale = bookings.some(b => b.status === 'Pendiente' && (b.date < today || (afterClose && b.date === today)));
+      if (stale) cancelUnpaidBookings(today, afterClose);
+    };
+    check();
+    const t = setInterval(check, 60000);
+    return () => clearInterval(t);
+  }, [bookings, schedule]);
 
   const [editSale, setEditSale] = useState(null);
   const saveEditSale = () => {
     const total = Number(editSale.total);
     if (!total || total <= 0) return alert('Ingresá un monto válido.');
-    setSales(sales.map(x => x.id === editSale.id ? { ...x, total, unitPrice: Math.round(total / (Number(x.qty) || 1)), ...(x.type === 'venta' ? { method: editSale.method || 'Efectivo' } : {}) } : x));
+    setSales(sales.map(x => x.id === editSale.id ? { ...x, total, unitPrice: Math.round(total / (Number(x.qty) || 1)), ...(x.type === 'venta' ? { method: editSale.method || 'Efectivo', clientName: (editSale.clientName || '').trim() } : {}) } : x));
     setEditSale(null);
   };
   const deleteSale = (x) => {
@@ -1956,6 +2253,15 @@ function App() {
     if (!stylists.some(b => b.id === payForm.barberId)) setPayForm(f => ({ ...f, barberId: (stylists[0] || barbers[0]).id }));
   }, [barbers]);
 
+  useEffect(() => {
+    const light = ES_CLARO && !isAuthed;
+    const bg = light ? '#ffffff' : '#000000';
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', bg);
+  }, [isAuthed]);
+
   const ALL_TABS = [
     { id: 'dashboard', label: 'Dashboard', short: 'Inicio', icon: LayoutDashboard },
     { id: 'historial', label: 'Agenda / Reservas', short: 'Agenda', icon: Calendar },
@@ -1977,52 +2283,61 @@ function App() {
 
   if (!isAuthed && !authReady) {
     return (
-      <div className="min-h-screen bg-black flex items-center justify-center"><style>{GLOBAL_CSS}</style><Logo className="h-24" /></div>
+      <div className={'min-h-screen flex flex-col items-center justify-center gap-4 ' + (ES_CLARO ? 'bg-white' : 'bg-black')}><style>{GLOBAL_CSS}</style>{ES_NAVIDAD && <XmasBackdrop />}{ES_NAVIDAD && <XmasTree className="h-52" uid="c" />}<Logo className="h-24" />{ES_NAVIDAD && <p className="xmas-label xmas-pulse">Felices fiestas</p>}</div>
     );
   }
   if (!isAuthed && fbUser) {
     return (
-      <div className="min-h-screen bg-black text-neutral-100 flex flex-col items-center justify-center gap-4 p-6 text-center"><style>{GLOBAL_CSS}</style><Logo className="h-24" /><p className="text-sm text-neutral-400">Entrando…</p></div>
+      <div className={'min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center ' + (ES_CLARO ? 'bg-white text-neutral-900' : 'bg-black text-neutral-100')}><style>{GLOBAL_CSS}</style>{ES_NAVIDAD && <XmasBackdrop />}{ES_NAVIDAD && <XmasTree className="h-44" uid="e" />}<Logo className="h-24" /><p className={'text-sm ' + (ES_CLARO ? 'text-neutral-600' : 'text-neutral-400')}>Entrando…</p>{ES_NAVIDAD && <p className="xmas-label xmas-pulse">Felices fiestas</p>}</div>
     );
   }
   if (!isAuthed) {
-    const fieldCls = 'w-full bg-[#141414] border border-[#2b2822] focus:border-white rounded-xl pl-11 pr-4 py-3 text-sm text-neutral-100 placeholder-neutral-600 outline-none transition-all';
+    const LT = ES_CLARO; // acceso en claro solo si el fondo navideño es blanco
+    const hv = LT ? 'hover:text-neutral-900' : 'hover:text-white';
+    const lbl = 'block text-xs mb-2 ' + (LT ? 'text-neutral-600' : 'text-neutral-400');
+    const fieldCls = LT
+      ? 'w-full bg-white border border-neutral-300 focus:border-neutral-900 rounded-xl pl-11 pr-4 py-3 text-sm text-neutral-900 placeholder-neutral-400 outline-none transition-all'
+      : 'w-full bg-[#141414] border border-[#2b2822] focus:border-white rounded-xl pl-11 pr-4 py-3 text-sm text-neutral-100 placeholder-neutral-600 outline-none transition-all';
     return (
-      <div className="min-h-screen bg-black text-neutral-100 flex flex-col">
+      <div className={'min-h-screen flex flex-col ' + (LT ? 'bg-white text-neutral-900' : 'bg-black text-neutral-100')}>
         <style>{GLOBAL_CSS}</style>
+        {ES_NAVIDAD && <XmasBackdrop />}
         <div className="flex-1 grid lg:grid-cols-2">
-          <div className="hidden lg:flex flex-col justify-between p-12 border-r border-neutral-900" style={{ background: 'radial-gradient(ellipse at 50% 45%, rgba(212,175,55,0.09), transparent 65%)' }}>
+          <div className={'hidden lg:flex flex-col justify-between p-12 border-r ' + (LT ? 'border-neutral-200' : 'border-neutral-900')} style={{ background: LT ? '#ffffff' : 'radial-gradient(ellipse at 50% 45%, rgba(212,175,55,0.09), transparent 65%)' }}>
             <p className="text-[11px] uppercase tracking-[0.3em] text-neutral-500">Sistema de gestión</p>
             <div className="flex flex-col items-center text-center">
-              <Logo className="h-56" />
-              <p className="mt-4 text-sm text-neutral-400 tracking-wide">Más que un corte, elevamos tu estilo</p>
+              {ES_NAVIDAD && <XmasTree className="h-64 mb-6" uid="d" />}
+              <Logo className={ES_NAVIDAD ? 'h-40' : 'h-56'} />
+              <p className={'mt-4 text-sm tracking-wide ' + (LT ? 'text-neutral-600' : 'text-neutral-400')}>Más que un corte, elevamos tu estilo</p>
+              {ES_NAVIDAD && <p className="xmas-label mt-4">Felices fiestas</p>}
             </div>
             <p className="text-xs text-neutral-600">Blackmen Barbería · Vallemí</p>
           </div>
 
-          <div className="flex items-center justify-center p-6 sm:p-10">
+          <div className={'flex items-center justify-center p-6 sm:p-10 ' + (ES_NAVIDAD ? 'pt-14 sm:pt-16 lg:pt-10' : '')}>
             <div className="w-full max-w-sm login-in">
-              <div className="lg:hidden flex justify-center mb-8"><Logo className="h-36" /></div>
-              <h1 className="text-2xl text-white">Iniciar sesión</h1>
+              <div className="lg:hidden flex flex-col items-center mb-8">{ES_NAVIDAD && <XmasTree className="h-44 mb-3" uid="m" />}<Logo className={ES_NAVIDAD ? 'h-24' : 'h-36'} /></div>
+              {ES_NAVIDAD && <p className="xmas-label mb-3 lg:hidden">Felices fiestas</p>}
+              <h1 className={'text-2xl ' + (LT ? 'text-neutral-900' : 'text-white')}>Iniciar sesión</h1>
               <p className="text-sm text-neutral-500 mt-1 mb-8">Ingresá tu correo y contraseña para acceder al panel.</p>
 
               <form key={shake} onSubmit={handleLogin} className="space-y-5" style={loginError ? { animation: 'shake .45s' } : undefined}>
                 {legacyMode ? (
                   <div>
-                    <label className="block text-xs text-neutral-400 mb-2">Usuario</label>
+                    <label className={lbl}>Usuario</label>
                     <div className="relative">
                       <User className="w-4 h-4 absolute left-4 top-3.5 text-neutral-500" />
                       <input type="text" autoComplete="username" placeholder="Tu usuario" value={loginUser} onChange={e => setLoginUser(e.target.value)} className={fieldCls} />
                     </div>
                   </div>
                 ) : (loginEmail && !changingEmail) ? (
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2b2822] bg-[#141414] px-4 py-3">
-                    <div className="min-w-0"><p className="text-[11px] text-neutral-500">Ingresar como</p><p className="text-sm text-white truncate">{loginEmail}</p></div>
-                    <button type="button" onClick={() => setChangingEmail(true)} className="text-xs text-[#d4af37] hover:underline shrink-0">Cambiar</button>
+                  <div className={'flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ' + (LT ? 'border-neutral-300 bg-white' : 'border-[#2b2822] bg-[#141414]')}>
+                    <div className="min-w-0"><p className="text-[11px] text-neutral-500">Ingresar como</p><p className={'text-sm truncate ' + (LT ? 'text-neutral-900' : 'text-white')}>{loginEmail}</p></div>
+                    <button type="button" onClick={() => setChangingEmail(true)} className={'text-xs hover:underline shrink-0 ' + (LT ? 'text-neutral-900 font-medium' : 'text-[#d4af37]')}>Cambiar</button>
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-xs text-neutral-400 mb-2">Usuario o correo</label>
+                    <label className={lbl}>Usuario o correo</label>
                     <div className="relative">
                       <User className="w-4 h-4 absolute left-4 top-3.5 text-neutral-500" />
                       <input type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" placeholder="Tu usuario o correo" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} className={fieldCls} />
@@ -2030,26 +2345,26 @@ function App() {
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs text-neutral-400 mb-2">Contraseña</label>
+                  <label className={lbl}>Contraseña</label>
                   <div className="relative">
                     <Lock className="w-4 h-4 absolute left-4 top-3.5 text-neutral-500" />
                     <input type={showPass ? 'text' : 'password'} autoFocus={!legacyMode && !!loginEmail && !changingEmail} autoComplete="current-password" placeholder="Tu contraseña" value={loginPass} onChange={e => setLoginPass(e.target.value)} className={fieldCls + ' pr-11'} />
-                    <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-3 text-neutral-500 hover:text-white" aria-label="Mostrar contraseña">
+                    <button type="button" onClick={() => setShowPass(!showPass)} className={'absolute right-3 top-3 text-neutral-500 ' + hv} aria-label="Mostrar contraseña">
                       <Eye className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
-                {authMsg && <p className={'text-xs rounded-lg px-3 py-2 border ' + (loginError || /no está asignado|Sin conexión|no se pudo/i.test(authMsg) ? 'text-red-400 bg-red-500/10 border-red-500/20' : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20')}>{authMsg}</p>}
-                {loginError && !authMsg && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{legacyMode ? 'Usuario o contraseña incorrectos.' : 'Correo o contraseña incorrectos.'}</p>}
-                <button type="submit" disabled={loginBusy} className="w-full py-3 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] disabled:opacity-60 text-black font-semibold text-sm">{loginBusy ? 'Ingresando…' : 'Ingresar'}</button>
+                {authMsg && <p className={'text-xs rounded-lg px-3 py-2 border ' + (loginError || /no está asignado|Sin conexión|no se pudo/i.test(authMsg) ? (LT ? 'text-red-700 bg-red-50 border-red-200' : 'text-red-400 bg-red-500/10 border-red-500/20') : (LT ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'))}>{authMsg}</p>}
+                {loginError && !authMsg && <p className={'text-xs rounded-lg px-3 py-2 border ' + (LT ? 'text-red-700 bg-red-50 border-red-200' : 'text-red-400 bg-red-500/10 border-red-500/20')}>{legacyMode ? 'Usuario o contraseña incorrectos.' : 'Correo o contraseña incorrectos.'}</p>}
+                <button type="submit" disabled={loginBusy} className={'w-full py-3 rounded-xl disabled:opacity-60 font-semibold text-sm ' + (LT ? 'bg-neutral-900 hover:bg-black text-white' : 'bg-[#d4af37] hover:bg-[#e3c25b] text-black')}>{loginBusy ? 'Ingresando…' : 'Ingresar'}</button>
                 <div className="flex items-center justify-between gap-3 text-[11px]">
-                  {!legacyMode ? <button type="button" onClick={resetPassword} className="text-neutral-400 hover:text-white">¿Olvidaste tu contraseña?</button> : <span />}
+                  {!legacyMode ? <button type="button" onClick={resetPassword} className={(LT ? 'text-neutral-500 ' : 'text-neutral-400 ') + hv}>¿Olvidaste tu contraseña?</button> : <span />}
                   <span />
                 </div>
               </form>
 
               <p className="text-center text-[11px] text-neutral-600 mt-10">Acceso exclusivo del personal</p>
-              <p className="text-center text-[10px] text-neutral-700 mt-1">Versión {APP_VERSION}</p>
+              <p className={'text-center text-[10px] mt-1 ' + (LT ? 'text-neutral-400' : 'text-neutral-700')}>Versión {APP_VERSION}</p>
             </div>
           </div>
         </div>
@@ -2518,6 +2833,7 @@ function App() {
                   <div className="flex items-center gap-1">
                     <button onClick={() => openWhatsAppModalForBooking(b)} title="WhatsApp" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-300 hover:text-white"><MessageSquare className="w-3.5 h-3.5" /></button>
                     {due && canPay && <button onClick={() => { pickBooking(b.id); setActiveTab('pagos'); }} className="px-2.5 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Cobrar</button>}
+                    {due && role !== 'barbero' && <button onClick={() => openEditBooking(b)} title="Editar turno" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-300 hover:text-white"><Pencil className="w-3.5 h-3.5" /></button>}
                     {due && role !== 'barbero' && <button onClick={() => handleUpdateBookingStatus(b.id, 'Cancelado')} className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-400 hover:text-red-400">Cancelar</button>}
                     {canHistory && <button onClick={() => deleteBooking(b)} title="Eliminar turno" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>}
                   </div>
@@ -2747,7 +3063,34 @@ function App() {
                   <div><label className={LBL}>Monto (Gs.)</label><input type="number" inputMode="numeric" value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} className={INP} /></div>
                   <div><label className={LBL}>Fecha</label><input type="date" value={payForm.date} onChange={e => setPayForm({ ...payForm, date: e.target.value })} className={INP} /></div>
                 </div>
-                <div><label className={LBL}>Concepto</label><input value={payForm.concept} onChange={e => setPayForm({ ...payForm, concept: e.target.value })} className={INP} /></div>
+                <div className="relative">
+                  <label className={LBL}>Concepto · servicios</label>
+                  <button type="button" onClick={() => setPayConceptOpen(o => !o)} className={INP + ' flex items-center justify-between gap-2 text-left'}>
+                    <span className={'truncate ' + ((payForm.serviceIds || []).length ? 'text-white' : 'text-neutral-500')}>{(payForm.serviceIds || []).length ? (payForm.serviceIds || []).map(id => (services.find(sv => sv.id === id) || {}).name).filter(Boolean).join(', ') : 'Tocá para elegir servicios'}</span>
+                    <ChevronDown className={'w-4 h-4 shrink-0 text-neutral-400 transition-transform ' + (payConceptOpen ? 'rotate-180' : '')} />
+                  </button>
+                  {payConceptOpen && (
+                    <div className="mt-2 rounded-xl border border-[#2b2822] bg-black/40 overflow-hidden">
+                      <div className="max-h-52 overflow-y-auto overscroll-contain divide-y divide-neutral-800">
+                        {services.filter(sv => !sv.suspended || (payForm.serviceIds || []).includes(sv.id)).map(sv => {
+                          const on = (payForm.serviceIds || []).includes(sv.id);
+                          return (
+                            <button key={sv.id} type="button" onClick={() => togglePayService(sv.id)} className={'w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left text-xs ' + (on ? 'bg-[#d4af37]/15 text-white' : 'text-neutral-300 hover:bg-white/5')}>
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span className={'w-4 h-4 shrink-0 rounded border flex items-center justify-center text-[10px] ' + (on ? 'bg-[#d4af37] border-[#d4af37] text-black font-bold' : 'border-neutral-600')}>{on ? '✓' : ''}</span>
+                                <span className="truncate">{sv.name}</span>
+                              </span>
+                              <span className="shrink-0 text-neutral-400">{fmt(sv.price)}</span>
+                            </button>
+                          );
+                        })}
+                        {services.length === 0 && <p className="text-[11px] text-neutral-500 p-3">Todavía no hay servicios cargados.</p>}
+                      </div>
+                      <button type="button" onClick={() => setPayConceptOpen(false)} className="w-full py-2 text-xs font-semibold text-black bg-[#d4af37] hover:bg-[#e3c25b]">Listo</button>
+                    </div>
+                  )}
+                </div>
+                <div><label className={LBL}>Otro concepto (opcional)</label><input value={payForm.extra || ''} onChange={e => setPayForm({ ...payForm, extra: e.target.value })} placeholder="Ej: propina, producto, detalle…" className={INP} /></div>
                 <div>
                   <label className={LBL}>Comprobante de pago (imagen, opcional)</label>
                   {payForm.receipt ? (
@@ -3446,6 +3789,12 @@ function App() {
                         <div><label className={LBL}>Vendido por (opcional)</label><select value={saleForm.soldBy || ''} onChange={e => setSaleForm({ ...saleForm, soldBy: e.target.value })} className={INP}><option value="">Sin asignar</option>{barbers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
                       )}
                       {saleForm.type === 'venta' && (
+                        <div><label className={LBL}>Cliente (a quién se vendió)</label>
+                          <input list="sale-clients" value={saleForm.clientName || ''} onChange={e => setSaleForm({ ...saleForm, clientName: e.target.value })} placeholder="Elegí un cliente o escribí el nombre" autoComplete="off" className={INP} />
+                          <datalist id="sale-clients">{clients.map(c => <option key={c.id} value={`${c.name} ${c.lastname || ''}`.trim()} />)}</datalist>
+                        </div>
+                      )}
+                      {saleForm.type === 'venta' && (
                         <div><label className={LBL}>Método de pago</label><select value={saleForm.method || 'Efectivo'} onChange={e => setSaleForm({ ...saleForm, method: e.target.value })} className={INP}>{METHODS.map(m => <option key={m}>{m}</option>)}</select></div>
                       )}
                       <div><label className={LBL}>Fecha</label><input type="date" value={saleForm.date} onChange={e => setSaleForm({ ...saleForm, date: e.target.value })} className={INP} /></div>
@@ -3460,12 +3809,12 @@ function App() {
                           {recent.map(x => (
                             <tr key={x.id}>
                               <td className="py-2.5 pr-3 text-neutral-400 whitespace-nowrap">{x.time || '—'}{x.date !== TODAY_STR ? ' · ' + x.date.slice(5).split('-').reverse().join('/') : ''}</td>
-                              <td className="py-2.5 pr-3 text-white">{x.name}</td>
+                              <td className="py-2.5 pr-3 text-white">{x.name}{x.type === 'venta' && x.clientName && <span className="block text-[10px] text-neutral-500">Cliente: {x.clientName}</span>}</td>
                               <td className="py-2.5 pr-3 text-neutral-300">{x.qty}</td>
                               <td className="py-2.5 pr-3 text-white font-semibold whitespace-nowrap">{fmt(x.total)}</td>
                               <td className="py-2.5 text-neutral-400">{x.type === 'consumo' ? 'Consumo · ' + bName(x.barberId) : (bName(x.barberId) || '—') + (x.method && x.method !== 'Efectivo' ? ' · ' + x.method : '')}</td>
                               <td className="py-2.5 text-right whitespace-nowrap">
-                                <button type="button" onClick={() => setEditSale({ id: x.id, type: x.type, name: x.name, total: String(x.total), method: x.method || 'Efectivo' })} title="Modificar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-400 hover:text-white mr-1.5"><Pencil className="w-3.5 h-3.5" /></button>
+                                <button type="button" onClick={() => setEditSale({ id: x.id, type: x.type, name: x.name, total: String(x.total), method: x.method || 'Efectivo', clientName: x.clientName || '' })} title="Modificar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-400 hover:text-white mr-1.5"><Pencil className="w-3.5 h-3.5" /></button>
                                 <button type="button" onClick={() => deleteSale(x)} title="Eliminar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
                               </td>
                             </tr>
@@ -3517,7 +3866,7 @@ function App() {
         {/* ===== CONFIGURACIÓN ===== */}
         {activeTab === 'config' && (
           <div className="space-y-6">
-          <div className={CARD + ' space-y-3'}>
+          {role === 'tecnico' && <div className={CARD + ' space-y-3'}>
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-white">Versión de la app</h2>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#d4af37] text-black">v{APP_VERSION}</span>
@@ -3531,7 +3880,7 @@ function App() {
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
           {role === 'tecnico' && (
             <div className={CARD + ' space-y-3 border-red-500/30'}>
               <div>
@@ -4072,7 +4421,12 @@ function App() {
                 <Row l="Total egresos" v={fmt(out)} strong />
               </div>
               <Row l="Resultado del día" v={fmt(inServ + inVenta + inCons - out)} strong />
-              {pend.length > 0 && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">Atención: quedan {pend.length} turnos de hoy sin cobrar ({fmt(pend.reduce((a, b) => a + b.totalPrice, 0))}).</p>}
+              {pend.length > 0 && (
+                <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 space-y-2">
+                  <p>Atención: quedan {pend.length} turnos de hoy sin cobrar ({fmt(pend.reduce((a, b) => a + b.totalPrice, 0))}). Al cerrar el día pasan a «Cancelado».</p>
+                  <button type="button" onClick={() => { if (confirm('Los ' + pend.length + ' turnos sin cobrar de hoy pasarán a Cancelado. ¿Cerrar el día?')) cancelUnpaidBookings(TODAY_STR, true); }} className="no-print px-3 py-1.5 rounded-lg border border-red-500/40 text-red-300 hover:bg-red-500/10 font-semibold">Cerrar día y cancelar pendientes</button>
+                </div>
+              )}
               <div className="flex gap-2 no-print">
                 <button onClick={() => window.print()} className="flex-1 py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Imprimir</button>
                 <button onClick={() => setCierreOpen(false)} className="flex-1 py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cerrar</button>
@@ -4186,12 +4540,53 @@ function App() {
         );
       })()}
 
+      {editBk && editBkTotals && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditBk(null)}>
+          <div className="bg-[#141414] border border-[#2b2822] w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
+            <div>
+              <h3 className="text-white">Editar turno</h3>
+              <p className="text-xs text-neutral-500 mt-0.5">{editBk.clientName}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className={LBL}>Fecha</label><input type="date" value={editBk.date} onChange={e => setEditBk({ ...editBk, date: e.target.value })} className={INP} /></div>
+              <div><label className={LBL}>Hora</label><input type="time" value={editBk.time} onChange={e => setEditBk({ ...editBk, time: e.target.value })} className={INP} /></div>
+            </div>
+            <div><label className={LBL}>Barbero</label>
+              <select value={editBk.barberId} onChange={e => setEditBk({ ...editBk, barberId: e.target.value })} className={INP}>{stylists.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+            </div>
+            <div>
+              <label className={LBL}>Servicios</label>
+              <div className="flex flex-wrap gap-2">
+                {services.filter(sv => !sv.suspended || editBk.serviceIds.includes(sv.id)).map(sv => {
+                  const on = editBk.serviceIds.includes(sv.id);
+                  return <button key={sv.id} type="button" onClick={() => setEditBk({ ...editBk, serviceIds: on ? editBk.serviceIds.filter(i => i !== sv.id) : [...editBk.serviceIds, sv.id] })} className={`px-3 py-2 rounded-xl text-xs border text-left ${on ? 'bg-[#d4af37] text-black border-[#d4af37] font-semibold' : 'border-[#2b2822] text-neutral-300 hover:border-[#d4af37]'}`}>{sv.name}<span className={`block text-[10px] ${on ? 'text-black/70' : 'text-neutral-500'}`}>{fmt(sv.price)} · {sv.duration} min</span></button>;
+                })}
+              </div>
+            </div>
+            <div className="flex justify-between gap-3 text-sm bg-black/30 border border-[#2b2822] rounded-xl px-3 py-2.5">
+              <span className="text-neutral-400">{editBk.time}{editBkTotals.duration ? ' – ' + editBkTotals.endTime : ''} · {editBkTotals.duration} min</span>
+              <span className="text-white font-semibold">{fmt(editBkTotals.price)}</span>
+            </div>
+            {editBkIssue && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">Sin turno disponible: {editBkIssue}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setEditBk(null)} className="py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cancelar</button>
+              <button type="button" disabled={!!editBkIssue} onClick={saveEditBooking} className="py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold disabled:opacity-40">Guardar cambios</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {editSale && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditSale(null)}>
           <div className="bg-[#141414] border border-[#2b2822] w-full max-w-sm rounded-xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
             <h3 className="text-white">Modificar {editSale.type === 'consumo' ? 'consumo' : 'venta'}</h3>
             <p className="text-xs text-neutral-500 -mt-2">{editSale.name}</p>
             <div><label className={LBL}>Monto total (Gs.)</label><input type="number" min="0" inputMode="numeric" value={editSale.total} onChange={e => setEditSale({ ...editSale, total: e.target.value })} className={INP} /></div>
+            {editSale.type === 'venta' && (
+              <div><label className={LBL}>Cliente</label>
+                <input list="sale-clients" value={editSale.clientName || ''} onChange={e => setEditSale({ ...editSale, clientName: e.target.value })} placeholder="Nombre del cliente" autoComplete="off" className={INP} />
+              </div>
+            )}
             {editSale.type === 'venta' && (
               <div><label className={LBL}>Método de pago</label>
                 <div className="grid grid-cols-3 gap-2">{METHODS.map(m => <button key={m} type="button" onClick={() => setEditSale({ ...editSale, method: m })} className={'py-2 rounded-xl text-xs border ' + (editSale.method === m ? 'bg-[#d4af37] text-black border-[#d4af37] font-semibold' : 'border-[#2b2822] text-neutral-400')}>{m}</button>)}</div>
