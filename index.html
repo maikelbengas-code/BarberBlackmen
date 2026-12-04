@@ -341,9 +341,16 @@ const INITIAL_PAYMENTS = [
   { id: 'p3', date: daysAgo(5), barberId: 'b2', clientName: 'Roberto Gómez', concept: 'Barba VIP', method: 'Tarjeta', amount: 12000, bookingId: '' },
 ];
 // ===== Versiones de la app / web (subí el número cada vez que publiques un cambio) =====
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.2';
 const APP_BUILD = '2026-12-04';
 const CHANGELOG = [
+  { v: '1.6.2', date: '2026-12-04', notes: [
+    'Ganancia por venta: cada venta de mercadería asignada a un barbero o recepcionista le da 10.000 Gs. fijos (la recepción ya no cobra porcentaje sobre lo vendido).',
+    'Caja: nuevo método «Mixto (efectivo + transferencia)»: se indica cuánto pagó en efectivo y el resto se registra como transferencia, con campo de observación.',
+  ] },
+  { v: '1.6.1', date: '2026-12-04', notes: [
+    'Reportes de barberos y recepción: comisión de 10.000 Gs. por cada venta de mercadería asignada a la persona («Vendido por»). Se suma al neto a pagar.',
+  ] },
   { v: '1.6.0', date: '2026-12-04', notes: [
     'Caja: el concepto ahora se arma eligiendo los servicios directamente (el monto se suma solo y se puede corregir).',
     'Ventas: nuevo campo «Cliente» para registrar a quién se vendió cada producto.',
@@ -395,6 +402,7 @@ const CHANGELOG = [
 const PRODUCT_CATS = ['Bebidas', 'Productos', 'Otros'];
 const prodCat = (x) => PRODUCT_CATS.includes(x && x.category) ? x.category : ((x && x.category) ? 'Productos' : 'Otros'); // 'Café' y 'Cuidado del cabello' antiguos pasan a 'Productos'
 const METHODS = ['Efectivo', 'Transferencia', 'Tarjeta'];
+const SALE_COMMISSION = 10000; // Gs. de ganancia fija por cada venta de mercadería asignada a un barbero o recepcionista (cambiar aquí el monto)
 const fmt = (n) => Number(n || 0).toLocaleString('es-PY') + ' Gs.';
 const CARD = 'bg-[#141414] border border-[#2b2822] rounded-xl p-4 sm:p-6';
 const INP = 'w-full bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-xl px-3 py-2.5 text-sm text-neutral-100 outline-none';
@@ -1500,14 +1508,14 @@ function App() {
 
   const [payments, setPayments] = usePersist('bm_payments', []);
   const [commissions, setCommissions] = usePersist('bm_comm', { b1: 50, b2: 50, b3: 50 });
-  const [payForm, setPayForm] = useState({ bookingId: '', clientName: '', barberId: 'b1', method: 'Efectivo', amount: '', concept: '', serviceIds: [], extra: '', date: TODAY_STR, receipt: '' });
+  const [payForm, setPayForm] = useState({ bookingId: '', clientName: '', barberId: 'b1', method: 'Efectivo', amount: '', concept: '', serviceIds: [], extra: '', cashPart: '', note: '', date: TODAY_STR, receipt: '' });
 
   const pickBooking = (id) => {
     const b = bookings.find(x => x.id === id);
     if (!b) return setPayForm({ ...payForm, bookingId: '' });
     setPayForm({ ...payForm, bookingId: id, clientName: b.clientName, barberId: b.barberId, amount: String(b.totalPrice), concept: b.serviceNames, serviceIds: [...(b.serviceIds || [])], extra: '', date: b.date });
   };
-  const emptyPay = (barberId) => ({ bookingId: '', clientName: '', barberId, method: 'Efectivo', amount: '', concept: '', serviceIds: [], extra: '', date: TODAY_STR, receipt: '' });
+  const emptyPay = (barberId) => ({ bookingId: '', clientName: '', barberId, method: 'Efectivo', amount: '', concept: '', serviceIds: [], extra: '', cashPart: '', note: '', date: TODAY_STR, receipt: '' });
   // Concepto del cobro: se eligen los servicios y el monto se suma solo (se puede corregir a mano)
   const togglePayService = (id) => {
     const cur = payForm.serviceIds || [];
@@ -1526,7 +1534,18 @@ function App() {
     const amount = Number(payForm.amount);
     if (!amount || amount <= 0) return alert('Ingrese un monto válido.');
     const concept = payConceptOf(payForm);
-    const data = { ...payForm, concept };
+    const { cashPart, ...payRest } = payForm;
+    const data = { ...payRest, concept, note: (payForm.note || '').trim() };
+    if (!editingPayId && payForm.method === 'Mixto') {
+      const cash = Number(cashPart);
+      if (!cash || cash <= 0 || cash >= amount) return alert('Pago mixto: el efectivo debe ser mayor a 0 y menor al total. El resto se registra como transferencia.');
+      const sid = `sp-${Date.now()}`;
+      const base = { ...data, clientName: payForm.clientName || 'Cliente', splitId: sid };
+      setPayments([{ ...base, id: `${sid}-t`, method: 'Transferencia', amount: amount - cash }, { ...base, id: `${sid}-e`, method: 'Efectivo', amount: cash }, ...payments]);
+      if (payForm.bookingId) handleUpdateBookingStatus(payForm.bookingId, 'Completado');
+      setPayForm(emptyPay(payForm.barberId));
+      return;
+    }
     if (!editingPayId && payments.some(x => !x.voided && x.date === payForm.date && x.amount === amount && (x.clientName || '').trim().toLowerCase() === (payForm.clientName || '').trim().toLowerCase() && (x.concept || '') === concept) && !confirm('Ya existe un pago idéntico ese día. ¿Registrarlo de todos modos?')) return;
     if (editingPayId) {
       setPayments(payments.map(x => x.id === editingPayId ? { ...x, ...data, amount, clientName: payForm.clientName || 'Cliente' } : x));
@@ -1541,16 +1560,16 @@ function App() {
   const cancelEdit = () => { setEditingPayId(null); setPayForm(emptyPay(payForm.barberId)); };
   const voidPayment = (pm) => {
     if (!confirm('¿Anular este pago? Dejará de contar en los balances.')) return;
-    setPayments(payments.map(x => x.id === pm.id ? { ...x, voided: true } : x));
+    setPayments(payments.map(x => (x.id === pm.id || (pm.splitId && x.splitId === pm.splitId)) ? { ...x, voided: true } : x));
     if (pm.bookingId) handleUpdateBookingStatus(pm.bookingId, 'Pendiente');
   };
   const deletePayment = (pm) => {
     if (!pm.voided) return;
     if (!confirm('¿Eliminar definitivamente este pago anulado? No se puede deshacer.')) return;
-    setPayments(payments.filter(x => x.id !== pm.id));
+    setPayments(payments.filter(x => !(x.id === pm.id || (pm.splitId && x.splitId === pm.splitId))));
   };
   const restorePayment = (pm) => {
-    setPayments(payments.map(x => x.id === pm.id ? { ...x, voided: false } : x));
+    setPayments(payments.map(x => (x.id === pm.id || (pm.splitId && x.splitId === pm.splitId)) ? { ...x, voided: false } : x));
     if (pm.bookingId) handleUpdateBookingStatus(pm.bookingId, 'Completado');
   };
   const handleReceipt = async (e) => {
@@ -1787,12 +1806,13 @@ function App() {
     const mem = barbers.find(x => x.id === id) || {};
     const isRec = mem.kind === 'recepcion';
     const base = isRec ? Math.round(Number(mem.salary || 0) * (day ? 1 : ({ hoy: 1, semana: 7, quincena: 15, mes: 30, ano: 360 }[period] || 30)) / 30) : 0;
-    const share = Math.round((total + (isRec ? soldT : 0)) * pc / 100);
+    const share = Math.round(total * pc / 100);
+    const saleComm = sold.length * SALE_COMMISSION;
     return {
-      isRec, base,
+      isRec, base, saleComm, saleCount: sold.length,
       clients: new Set(bks.map(x => x.clientId)).size,
       services: bks.reduce((a, x) => a + ((x.serviceIds || []).length || 1), 0),
-      total, pc, share, cons, adv, net: share + base - cons - adv,
+      total, pc, share, cons, adv, net: share + base + saleComm - cons - adv,
       soldQty: sold.reduce((a, x) => a + Number(x.qty || 0), 0),
       soldTotal: sold.reduce((a, x) => a + x.total, 0),
       week, goal: Number(goals[id] || 0),
@@ -1810,6 +1830,7 @@ function App() {
       [role === 'barbero' ? 'Mis ganancias' : 'Comisión (' + st.pc + '%)', fmt(st.share)],
       ...(st.isRec ? [['Salario base (del período)', fmt(st.base)]] : []),
       ['Productos vendidos', st.soldQty + (st.soldQty && role !== 'barbero' ? ' · ' + fmt(st.soldTotal) : '')],
+      ['Comisión por ventas (' + st.saleCount + ' × ' + fmt(SALE_COMMISSION) + ')', fmt(st.saleComm)],
       ['Consumo personal', '- ' + fmt(st.cons)],
       ['Adelantos', '- ' + fmt(st.adv)],
     ];
@@ -1842,7 +1863,7 @@ function App() {
     const T = (k) => rows.reduce((a, r) => a + r.s[k], 0);
     const logo = new URL('logo.png', location.href).href;
     const own = role === 'barbero';
-    const tr = rows.map(r => '<tr><td class="n">' + esc(r.b.name) + '</td><td>' + r.s.clients + '</td><td>' + r.s.services + '</td>' + (own ? '' : '<td>' + fmt(r.s.total) + '</td>') + (own ? '' : '<td>' + r.s.pc + '%</td>') + '<td>' + fmt(r.s.share) + '</td><td>' + r.s.soldQty + '</td><td>- ' + fmt(r.s.cons) + '</td><td>- ' + fmt(r.s.adv) + '</td><td class="g">' + fmt(r.s.net) + '</td></tr>').join('');
+    const tr = rows.map(r => '<tr><td class="n">' + esc(r.b.name) + '</td><td>' + r.s.clients + '</td><td>' + r.s.services + '</td>' + (own ? '' : '<td>' + fmt(r.s.total) + '</td>') + (own ? '' : '<td>' + r.s.pc + '%</td>') + '<td>' + fmt(r.s.share) + '</td><td>' + r.s.soldQty + '</td><td>' + fmt(r.s.saleComm) + '</td><td>- ' + fmt(r.s.cons) + '</td><td>- ' + fmt(r.s.adv) + '</td><td class="g">' + fmt(r.s.net) + '</td></tr>').join('');
     const kpi = (own ? [['Clientes atendidos', T('clients')], ['Servicios realizados', T('services')], ['Mis ganancias', fmt(T('share'))], ['Ganancia neta', fmt(T('net'))]] : [['Clientes atendidos', T('clients')], ['Servicios realizados', T('services')], ['Producción total', fmt(T('total'))], ['Comisiones', fmt(T('share'))]]).map(k => '<div class="k"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>').join('');
     const html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte ' + esc(label) + ' - Blackmen Barbería</title><style>' +
       '@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font-family:Inter,Helvetica,Arial,sans-serif;color:#151515;background:#fff}' +
@@ -1852,7 +1873,7 @@ function App() {
       'tfoot td{background:#000!important;color:#fff;font-weight:700;border:0}tfoot td.g{color:#d4af37}.f{margin-top:22px;padding-top:10px;border-top:1px solid #d9d6cf;font-size:10.5px;color:#78716c;display:flex;justify-content:space-between}' +
       '.btn{position:fixed;right:18px;bottom:18px;background:#d4af37;color:#000;border:0;border-radius:10px;padding:12px 20px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body>' +
       '<div class="h"><img src="' + logo + '" alt="Blackmen Barbería" onerror="this.style.display=\'none\'"><div class="t"><h1>Reporte de rendimiento del equipo</h1><p>' + esc(label) + '</p></div></div>' +
-      '<div class="w"><div class="ks">' + kpi + '</div><table><thead><tr><th>Barbero</th><th>Clientes</th><th>Servicios</th>' + (own ? '' : '<th>Producción</th>') + '' + (own ? '' : '<th>Com. %</th>') + '<th>' + (own ? 'Mis ganancias' : 'Comisión') + '</th><th>Prod. vendidos</th><th>Consumo</th><th>Adelantos</th><th>Neto</th></tr></thead><tbody>' + tr +
+      '<div class="w"><div class="ks">' + kpi + '</div><table><thead><tr><th>Barbero</th><th>Clientes</th><th>Servicios</th>' + (own ? '' : '<th>Producción</th>') + '' + (own ? '' : '<th>Com. %</th>') + '<th>' + (own ? 'Mis ganancias' : 'Comisión') + '</th><th>Prod. vendidos</th><th>Com. ventas</th><th>Consumo</th><th>Adelantos</th><th>Neto</th></tr></thead><tbody>' + tr +
       '</tbody><tfoot><tr><td class="n">TOTAL</td><td>' + T('clients') + '</td><td>' + T('services') + '</td>' + (own ? '' : '<td>' + fmt(T('total')) + '</td>') + (own ? '' : '<td></td>') + '<td>' + fmt(T('share')) + '</td><td>' + T('soldQty') + '</td><td>- ' + fmt(T('cons')) + '</td><td>- ' + fmt(T('adv')) + '</td><td class="g">' + fmt(T('net')) + '</td></tr></tfoot></table>' +
       '<div class="f"><span>Blackmen Barbería · Más que un corte, elevamos tu estilo</span><span>Generado el ' + new Date().toLocaleString('es-PY') + '</span></div></div>' +
       '<button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button></body></html>';
@@ -1962,7 +1983,7 @@ function App() {
     const diff = counted === null ? null : counted - c.final;
     const bN = (id) => (barbers.find(x => x.id === id) || {}).name || '';
     const moves = [
-      ...c.pays.map(x => ({ k: x.id, tag: 'Servicio', title: x.clientName, sub: (x.concept || 'Pago') + ' · ' + x.method, amt: x.amount, t: '' })),
+      ...c.pays.map(x => ({ k: x.id, tag: 'Servicio', title: x.clientName, sub: (x.concept || 'Pago') + ' · ' + x.method + (x.note ? ' · ' + x.note : ''), amt: x.amount, t: '' })),
       ...c.vs.map(x => ({ k: x.id, tag: 'Venta', title: x.qty + ' × ' + x.name, sub: x.method || 'Efectivo', amt: x.total, t: x.time || '' })),
       ...c.exps.map(x => ({ k: x.id, tag: 'Gasto', title: x.concept, sub: x.category, amt: -x.amount, t: '' })),
       ...c.advs.map(x => ({ k: x.id, tag: 'Adelanto', title: bN(x.barberId), sub: (x.note || 'Adelanto') + ' · ' + (x.method || 'Efectivo') + ((x.method || 'Efectivo') === 'Efectivo' ? '' : ' (no sale de la caja)'), amt: -x.amount, t: x.time || '' })),
@@ -2130,8 +2151,8 @@ function App() {
           <div className={CARD}><h3 className="text-white mb-3">Producción por barbero</h3><HBars rows={rows.map(r => ({ label: r.b.name, value: r.st.total, text: fmt(r.st.total) }))} /></div>
           <div className={CARD}><h3 className="text-white mb-3">Distribución de la producción</h3><Pie data={rows.map((r, i) => ({ label: r.b.name, value: r.st.total, color: PAL[i % PAL.length] }))} /></div>
           <div className={CARD + ' lg:col-span-2 overflow-x-auto'}>
-            <table className="w-full text-xs"><thead><tr className="text-left text-neutral-500"><th className="py-2 font-medium">Barbero</th><th className="py-2 font-medium">Clientes</th><th className="py-2 font-medium">Servicios</th><th className="py-2 font-medium">Producción</th><th className="py-2 font-medium">Comisión</th><th className="py-2 font-medium">Neto</th></tr></thead>
-              <tbody className="divide-y divide-neutral-800">{rows.map(r => <tr key={r.b.id}><td className="py-2.5 text-white">{r.b.name}</td><td className="py-2.5 text-neutral-300">{r.st.clients}</td><td className="py-2.5 text-neutral-300">{r.st.services}</td><td className="py-2.5 text-white font-semibold">{fmt(r.st.total)}</td><td className="py-2.5 text-neutral-300">{fmt(r.st.share)}</td><td className="py-2.5 text-emerald-400 font-semibold">{fmt(r.st.net)}</td></tr>)}</tbody></table>
+            <table className="w-full text-xs"><thead><tr className="text-left text-neutral-500"><th className="py-2 font-medium">Barbero</th><th className="py-2 font-medium">Clientes</th><th className="py-2 font-medium">Servicios</th><th className="py-2 font-medium">Producción</th><th className="py-2 font-medium">Comisión</th><th className="py-2 font-medium">Com. ventas</th><th className="py-2 font-medium">Neto</th></tr></thead>
+              <tbody className="divide-y divide-neutral-800">{rows.map(r => <tr key={r.b.id}><td className="py-2.5 text-white">{r.b.name}</td><td className="py-2.5 text-neutral-300">{r.st.clients}</td><td className="py-2.5 text-neutral-300">{r.st.services}</td><td className="py-2.5 text-white font-semibold">{fmt(r.st.total)}</td><td className="py-2.5 text-neutral-300">{fmt(r.st.share)}</td><td className="py-2.5 text-neutral-300">{fmt(r.st.saleComm)}</td><td className="py-2.5 text-emerald-400 font-semibold">{fmt(r.st.net)}</td></tr>)}</tbody></table>
           </div>
         </div>
       );
@@ -2168,9 +2189,10 @@ function App() {
             {role !== 'barbero' && <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">Cobrado en servicios</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(total)}</p><p className="text-[10px] text-neutral-600 mt-1">{pays.length} cobros</p></div>}
             {stt.isRec && <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">Salario base</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(baseS)}</p></div>}
             <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">{role === 'barbero' ? 'Mis ganancias' : 'Mi parte (' + pc + '%)'}</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share)}</p></div>
+            <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">Comisión por ventas</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(stt.saleComm)}</p><p className="text-[10px] text-neutral-600 mt-1">{stt.saleCount} ventas × {fmt(SALE_COMMISSION)}</p></div>
             <div className="bg-red-500/5 border border-red-500/30 rounded-xl p-3.5"><p className="text-[11px] text-red-400">Mis gastos (consumos)</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">- {fmt(consT)}</p></div>
             <div className="bg-orange-500/5 border border-orange-500/30 rounded-xl p-3.5"><p className="text-[11px] text-orange-400">Adelantos recibidos</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">- {fmt(advT)}</p><p className="text-[10px] text-neutral-600 mt-1">{advs.length} adelantos</p></div>
-            <div className="bg-emerald-500/5 border border-emerald-500/30 rounded-xl p-3.5"><p className="text-[11px] text-emerald-400">{role === 'barbero' ? 'Me queda por cobrar' : 'Neto a pagar'}</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share + baseS - consT - advT)}</p></div>
+            <div className="bg-emerald-500/5 border border-emerald-500/30 rounded-xl p-3.5"><p className="text-[11px] text-emerald-400">{role === 'barbero' ? 'Me queda por cobrar' : 'Neto a pagar'}</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share + baseS + stt.saleComm - consT - advT)}</p></div>
           </div>
         )}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -3057,12 +3079,22 @@ function App() {
                   <div><label className={LBL}>Método</label>
                     <select value={payForm.method} onChange={e => setPayForm({ ...payForm, method: e.target.value })} className={INP}>
                       {METHODS.map(m => <option key={m}>{m}</option>)}
+                      {!editingPayId && <option value="Mixto">Mixto (efectivo + transferencia)</option>}
                     </select></div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div><label className={LBL}>Monto (Gs.)</label><input type="number" inputMode="numeric" value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} className={INP} /></div>
+                  <div><label className={LBL}>Monto total (Gs.)</label><input type="number" inputMode="numeric" value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} className={INP} /></div>
                   <div><label className={LBL}>Fecha</label><input type="date" value={payForm.date} onChange={e => setPayForm({ ...payForm, date: e.target.value })} className={INP} /></div>
                 </div>
+                {payForm.method === 'Mixto' && !editingPayId && (() => {
+                  const tot = Number(payForm.amount) || 0, cash = Number(payForm.cashPart) || 0, rest = tot - cash;
+                  return (
+                    <div className="rounded-xl border border-[#2b2822] bg-black/30 p-3 space-y-3">
+                      <div><label className={LBL}>Pagó en efectivo (Gs.)</label><input type="number" inputMode="numeric" min="0" value={payForm.cashPart} onChange={e => setPayForm({ ...payForm, cashPart: e.target.value })} placeholder="Ej: 30000" className={INP} /></div>
+                      <div className="flex justify-between gap-3 text-xs"><span className="text-neutral-400">Resto por transferencia</span><span className={rest > 0 && cash > 0 ? 'text-blue-400 font-semibold' : 'text-neutral-500'}>{tot > 0 && cash > 0 ? (rest > 0 ? fmt(rest) : 'El efectivo cubre todo: usá Efectivo') : '—'}</span></div>
+                    </div>
+                  );
+                })()}
                 <div className="relative">
                   <label className={LBL}>Concepto · servicios</label>
                   <button type="button" onClick={() => setPayConceptOpen(o => !o)} className={INP + ' flex items-center justify-between gap-2 text-left'}>
@@ -3090,6 +3122,7 @@ function App() {
                     </div>
                   )}
                 </div>
+                <div><label className={LBL}>Observación (opcional)</label><input value={payForm.note || ''} onChange={e => setPayForm({ ...payForm, note: e.target.value })} placeholder="Ej: pagó 30.000 en efectivo y el resto por transferencia" className={INP} /></div>
                 <div><label className={LBL}>Otro concepto (opcional)</label><input value={payForm.extra || ''} onChange={e => setPayForm({ ...payForm, extra: e.target.value })} placeholder="Ej: propina, producto, detalle…" className={INP} /></div>
                 <div>
                   <label className={LBL}>Comprobante de pago (imagen, opcional)</label>
@@ -3116,7 +3149,8 @@ function App() {
                     <div key={pm.id} className={`py-3 flex items-center justify-between gap-3 ${pm.voided ? 'opacity-50' : ''}`}>
                       <div className="min-w-0">
                         <p className={`text-sm text-white truncate ${pm.voided ? 'line-through' : ''}`}>{pm.clientName}</p>
-                        <p className="text-xs text-neutral-500 truncate">{pm.voided && <span className="text-red-400 font-semibold">ANULADO · </span>}{pm.concept || 'Sin concepto'} · {barbers.find(b => b.id === pm.barberId)?.name} · {pm.method} · {pm.date}</p>
+                        <p className="text-xs text-neutral-500 truncate">{pm.voided && <span className="text-red-400 font-semibold">ANULADO · </span>}{pm.concept || 'Sin concepto'} · {barbers.find(b => b.id === pm.barberId)?.name} · {pm.method} · {pm.date}{pm.splitId ? ' · pago mixto' : ''}</p>
+                        {pm.note && <p className="text-[11px] text-neutral-500 truncate">Obs.: {pm.note}</p>}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {pm.receipt && <img src={pm.receipt} alt="Comprobante" onClick={() => setReceiptView(pm.receipt)} className="w-9 h-9 rounded-md object-cover border border-[#2b2822] cursor-pointer" />}
@@ -3689,7 +3723,7 @@ function App() {
                       <div className="min-w-0"><p className="text-sm font-semibold text-white truncate">{b.name}</p><p className="text-[11px] text-neutral-500">{b.kind === 'recepcion' ? 'Recepción' : 'Barbero'}</p></div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-center">
-                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-white truncate">{fmt(st.share + st.base)}</p><p className="text-[10px] text-neutral-500">Ganado</p></div>
+                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-white truncate">{fmt(st.share + st.base + st.saleComm)}</p><p className="text-[10px] text-neutral-500">Ganado</p></div>
                       <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-red-400 truncate">- {fmt(st.cons)}</p><p className="text-[10px] text-neutral-500">Consumos</p></div>
                       <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-orange-400 truncate">- {fmt(st.adv)}</p><p className="text-[10px] text-neutral-500">Adelantos</p></div>
                       <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-emerald-400 truncate">{fmt(st.net)}</p><p className="text-[10px] text-neutral-500">A pagar</p></div>
@@ -4521,6 +4555,7 @@ function App() {
                   )}
                   {st.isRec && <div className="flex justify-between text-sm"><span className="text-neutral-400">Salario base (del período)</span><span className="font-semibold text-white">{fmt(st.base)}</span></div>}
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Parte del barbero</span><span className="font-semibold text-white">{fmt(st.share)}</span></div>
+                  <div className="flex justify-between text-sm"><span className="text-neutral-400">Comisión por ventas ({st.saleCount} × {fmt(SALE_COMMISSION)})</span><span className="font-semibold text-white">{fmt(st.saleComm)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Consumos (mercadería)</span><span className="font-semibold text-red-400">- {fmt(st.cons)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Adelantos</span><span className="font-semibold text-orange-400">- {fmt(st.adv)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-200 font-semibold">Neto del barbero</span><span className="font-bold text-emerald-400">{fmt(st.net)}</span></div>
