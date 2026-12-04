@@ -341,9 +341,17 @@ const INITIAL_PAYMENTS = [
   { id: 'p3', date: daysAgo(5), barberId: 'b2', clientName: 'Roberto Gómez', concept: 'Barba VIP', method: 'Tarjeta', amount: 12000, bookingId: '' },
 ];
 // ===== Versiones de la app / web (subí el número cada vez que publiques un cambio) =====
-const APP_VERSION = '1.6.3';
+const APP_VERSION = '1.7.0';
 const APP_BUILD = '2026-12-04';
 const CHANGELOG = [
+  { v: '1.7.0', date: '2026-12-04', notes: [
+    'Técnico: puede editar turnos ya cobrados (forzar cambio de barbero, servicios, fecha u hora) y los pagos vinculados se actualizan.',
+    'Técnico: botón «Asistió y cobró» para dar como cobrado un turno cancelado o ausente de cualquier fecha (corrección de errores).',
+    'Caja: aviso en rojo si el cliente está agendado con otro barbero y se registra el cobro con uno distinto.',
+    'Caja: «Últimos pagos» muestra solo los del día (el técnico puede elegir otra fecha).',
+    'Aviso 10 minutos antes del cierre: turnos sin cobrar (confirmar ausente, cancelar o cobrar) y cobros que no coinciden con el presupuesto.',
+    'La sesión se cierra automáticamente tras 15 horas sin actividad.',
+  ] },
   { v: '1.6.3', date: '2026-12-04', notes: [
     'Pagos sin turno: si el cliente tiene un turno agendado por recepción ese día (aunque figure cancelado, ausente o pendiente), el pago se vincula a ese horario y el turno pasa a cobrado.',
     'Agenda: los turnos cancelados se mantienen visibles en su horario (en gris) con botón «Reactivar»; el listado de cancelados y ausentes del día sigue disponible.',
@@ -407,6 +415,16 @@ const PRODUCT_CATS = ['Bebidas', 'Productos', 'Otros'];
 const prodCat = (x) => PRODUCT_CATS.includes(x && x.category) ? x.category : ((x && x.category) ? 'Productos' : 'Otros'); // 'Café' y 'Cuidado del cabello' antiguos pasan a 'Productos'
 const METHODS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const SALE_COMMISSION = 10000; // Gs. de ganancia fija por cada venta de mercadería asignada a un barbero o recepcionista (cambiar aquí el monto)
+const bmNorm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const bmSameName = (a, b) => {
+  const x = bmNorm(a), y = bmNorm(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const tx = x.split(' '), ty = y.split(' ');
+  const [sh, lo] = tx.length <= ty.length ? [tx, ty] : [ty, tx];
+  return sh.every(t => lo.includes(t));
+};
+const localToday = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fmt = (n) => Number(n || 0).toLocaleString('es-PY') + ' Gs.';
 const CARD = 'bg-[#141414] border border-[#2b2822] rounded-xl p-4 sm:p-6';
 const INP = 'w-full bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-xl px-3 py-2.5 text-sm text-neutral-100 outline-none';
@@ -425,6 +443,14 @@ const firebaseConfig = {
 const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
+// Cierre de sesión por inactividad: pasadas 15 horas sin usar la app se pide entrar de nuevo
+const INACTIVITY_MS = 15 * 60 * 60 * 1000;
+const LAST_ACTIVE_KEY = 'bm_last_active';
+let SESSION_EXPIRED_BOOT = false;
+try {
+  const lastAct = Number(localStorage.getItem(LAST_ACTIVE_KEY) || 0);
+  if (lastAct && Date.now() - lastAct > INACTIVITY_MS) { SESSION_EXPIRED_BOOT = true; localStorage.removeItem(LAST_ACTIVE_KEY); auth.signOut().catch(() => {}); }
+} catch (e) {}
 // La sesión queda guardada en cada dispositivo (hasta que toquen "Salir")
 auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
 auth.languageCode = 'es';
@@ -924,6 +950,7 @@ function App() {
   // Cuando hay sesión de Firebase, buscar el usuario del sistema con ese correo
   useEffect(() => {
     if (!fbUser || isAuthed) return;
+    if (SESSION_EXPIRED_BOOT) { auth.signOut().catch(() => {}); return; }
     const mail = (fbUser.email || '').trim().toLowerCase();
     const byMail = users.find(x => (x.email || '').trim().toLowerCase() === mail);
     const usersRef = db.collection(STATE_COL).doc('bm_users');
@@ -1030,6 +1057,31 @@ function App() {
     try { auth.signOut(); } catch (e) {}
     setIsAuthed(false); setLoginUser(''); setLoginPass(''); setAuthMsg(''); setLoginError(false);
   };
+
+  // Sesión vencida por inactividad
+  useEffect(() => {
+    if (authReady && !fbUser && SESSION_EXPIRED_BOOT) { SESSION_EXPIRED_BOOT = false; setAuthMsg('Tu sesión se cerró por inactividad (más de 15 horas). Ingresá de nuevo.'); }
+  }, [authReady, fbUser]);
+  useEffect(() => {
+    if (!isAuthed) return;
+    let lastWrite = 0;
+    const stamp = () => { const n = Date.now(); if (n - lastWrite > 30000) { lastWrite = n; try { localStorage.setItem(LAST_ACTIVE_KEY, String(n)); } catch (e) {} } };
+    const check = () => {
+      let last = 0; try { last = Number(localStorage.getItem(LAST_ACTIVE_KEY) || 0); } catch (e) {}
+      if (last && Date.now() - last > INACTIVITY_MS) {
+        try { localStorage.removeItem(LAST_ACTIVE_KEY); } catch (e) {}
+        logout();
+        setTimeout(() => setAuthMsg('Tu sesión se cerró por inactividad (más de 15 horas). Ingresá de nuevo.'), 0);
+      }
+    };
+    stamp();
+    const evs = ['pointerdown', 'keydown', 'touchstart', 'scroll', 'mousemove'];
+    evs.forEach(e => window.addEventListener(e, stamp, { passive: true }));
+    const onVis = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVis);
+    const t = setInterval(check, 60000);
+    return () => { evs.forEach(e => window.removeEventListener(e, stamp)); document.removeEventListener('visibilitychange', onVis); clearInterval(t); };
+  }, [isAuthed]);
 
   // ===== Cambiar mi contraseña (todos los roles) =====
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -1533,10 +1585,25 @@ function App() {
     if (!names.length && !extra) return (f.concept || '').trim();
     return [...names, extra].filter(Boolean).join(' + ');
   };
+  // Si el cliente está agendado con otro barbero y se registra el cobro con uno distinto
+  const payMismatch = (f) => {
+    if (!f || (!f.clientName && !f.bookingId)) return null;
+    const nameOf = (id) => (barbers.find(x => x.id === id) || {}).name || '—';
+    let list;
+    if (f.bookingId) { const b = bookings.find(x => x.id === f.bookingId); list = b ? [b] : []; }
+    else {
+      const paidIds = new Set(payments.filter(x => !x.voided && x.bookingId).map(x => x.bookingId));
+      list = bookings.filter(b => b.date === f.date && !paidIds.has(b.id) && bmSameName(b.clientName, f.clientName));
+    }
+    if (!list.length || list.some(b => b.barberId === f.barberId)) return null;
+    return { client: list[0].clientName, assigned: [...new Set(list.map(b => nameOf(b.barberId)))].join(' / '), chosen: nameOf(f.barberId) };
+  };
   const savePayment = (e) => {
     e.preventDefault();
     const amount = Number(payForm.amount);
     if (!amount || amount <= 0) return alert('Ingrese un monto válido.');
+    const mm = !editingPayId ? payMismatch(payForm) : null;
+    if (mm && !confirm('ATENCIÓN: ' + mm.client + ' está agendado con ' + mm.assigned + ' y estás registrando el cobro con ' + mm.chosen + '. ¿Registrar igual?')) return;
     const concept = payConceptOf(payForm);
     const { cashPart, ...payRest } = payForm;
     const data = { ...payRest, concept, note: (payForm.note || '').trim() };
@@ -1609,6 +1676,9 @@ function App() {
   const [expForm, setExpForm] = useState({ date: TODAY_STR, category: EXPENSE_CATS[0], concept: '', amount: '' });
   const [editingPayId, setEditingPayId] = useState(null);
   const [payConceptOpen, setPayConceptOpen] = useState(false);
+  const [payListDay, setPayListDay] = useState(TODAY_STR);
+  const [forcePay, setForcePay] = useState(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [receiptView, setReceiptView] = useState(null);
   const [newUser, setNewUser] = useState({ username: '', email: '', password: '', role: 'barbero' });
   const canPay = (PERMS[role] || []).includes('pagos');
@@ -1723,7 +1793,7 @@ function App() {
 
   // ----- Editar un turno ya registrado (hora, fecha, barbero y servicios) mientras está por cobrar -----
   const [editBk, setEditBk] = useState(null);
-  const openEditBooking = (b) => setEditBk({ id: b.id, clientName: b.clientName, date: b.date, time: b.time, barberId: b.barberId, serviceIds: [...(b.serviceIds || [])] });
+  const openEditBooking = (b) => setEditBk({ id: b.id, clientName: b.clientName, status: b.status, date: b.date, time: b.time, barberId: b.barberId, serviceIds: [...(b.serviceIds || [])] });
   const editBkTotals = useMemo(() => {
     if (!editBk) return null;
     let price = 0, duration = 0; const names = [];
@@ -1744,8 +1814,15 @@ function App() {
     if (clash) return `el barbero ya tiene un turno de ${clash.time} a ${clash.endTime || toHHMM(toMin(clash.time) + (Number(clash.duration) || 0))}.`;
     return null;
   }, [editBk, editBkTotals, bookings, schedule]);
+  const editBkHard = !!editBk && (!editBk.serviceIds.length || !editBk.date || !editBk.time);
   const saveEditBooking = () => {
-    if (!editBk || editBkIssue) return;
+    if (!editBk || editBkHard || (editBkIssue && role !== 'tecnico')) return;
+    const old = bookings.find(x => x.id === editBk.id);
+    if (old && old.status === 'Completado' && editBkTotals.price !== old.totalPrice) setClients(prev => prev.map(c => c.id === old.clientId ? { ...c, totalSpent: Math.max(0, (c.totalSpent || 0) - old.totalPrice + editBkTotals.price) } : c));
+    if (old && payments.some(x => x.bookingId === old.id)) {
+      const svcChanged = JSON.stringify([...(old.serviceIds || [])].sort()) !== JSON.stringify([...editBk.serviceIds].sort());
+      setPayments(payments.map(x => x.bookingId === old.id ? { ...x, barberId: editBk.barberId, date: editBk.date, ...(svcChanged ? { serviceIds: [...editBk.serviceIds], concept: editBkTotals.serviceNames, extra: '' } : {}) } : x));
+    }
     const br = barbers.find(x => x.id === editBk.barberId);
     setBookings(bookings.map(x => x.id === editBk.id ? { ...x, date: editBk.date, time: editBk.time, barberId: editBk.barberId, barberName: br ? br.name : x.barberName, serviceIds: [...editBk.serviceIds], serviceNames: editBkTotals.serviceNames, duration: editBkTotals.duration, endTime: editBkTotals.endTime, totalPrice: editBkTotals.price } : x));
     setEditBk(null);
@@ -1803,6 +1880,42 @@ function App() {
     setPayments(prev => prev.map(x => payLink.has(x.id) && !x.bookingId ? { ...x, bookingId: payLink.get(x.id) } : x));
     toComplete.forEach(id => handleUpdateBookingStatus(id, 'Completado'));
   }, [payments, bookings]);
+
+  // ----- Técnico: dar como asistido y cobrado un turno de cualquier fecha (corrección de errores) -----
+  const saveForcePay = () => {
+    if (role !== 'tecnico' || !forcePay) return;
+    const b = bookings.find(x => x.id === forcePay.id);
+    const amount = Number(forcePay.amount);
+    if (!b) return setForcePay(null);
+    if (!amount || amount <= 0) return alert('Ingresá un monto válido.');
+    setPayments([{ id: `p-${Date.now()}`, bookingId: b.id, clientName: b.clientName, barberId: b.barberId, method: forcePay.method || 'Efectivo', amount, concept: b.serviceNames, serviceIds: [...(b.serviceIds || [])], extra: '', note: 'Corregido por el técnico', date: b.date, receipt: '' }, ...payments]);
+    handleUpdateBookingStatus(b.id, 'Completado');
+    setForcePay(null);
+  };
+
+  // ----- Revisión 10 minutos antes del cierre: turnos sin cobrar / ausencias y montos que no coinciden -----
+  const reviewMismatches = (day) => bookings.filter(b => b.date === day && b.status === 'Completado').map(b => {
+    const paid = payments.filter(x => !x.voided && x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
+    return { b, paid, diff: paid - Number(b.totalPrice || 0) };
+  }).filter(r => r.diff !== 0);
+  useEffect(() => {
+    if (!isAuthed || !(role === 'tecnico' || role === 'admin' || role === 'recepcion')) return;
+    const check = () => {
+      const now = new Date(); const today = localToday(now);
+      const sc = schedule[now.getDay()];
+      if (!sc || !sc.on) return;
+      const nowM = now.getHours() * 60 + now.getMinutes(), closeM = toMin(sc.close);
+      if (nowM < closeM - 10 || nowM >= closeM) return;
+      let seen = ''; try { seen = localStorage.getItem('bm_review_' + today) || ''; } catch (e) {}
+      if (seen) return;
+      if (!bookings.some(b => b.date === today && b.status === 'Pendiente') && !reviewMismatches(today).length) return;
+      try { localStorage.setItem('bm_review_' + today, '1'); } catch (e) {}
+      setReviewOpen(true);
+    };
+    check();
+    const t = setInterval(check, 30000);
+    return () => clearInterval(t);
+  }, [isAuthed, role, schedule, bookings, payments]);
 
   const [editSale, setEditSale] = useState(null);
   const saveEditSale = () => {
@@ -2898,8 +3011,10 @@ function App() {
                   <div className="flex items-center gap-1">
                     <button onClick={() => openWhatsAppModalForBooking(b)} title="WhatsApp" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-300 hover:text-white"><MessageSquare className="w-3.5 h-3.5" /></button>
                     {due && canPay && <button onClick={() => { pickBooking(b.id); setActiveTab('pagos'); }} className="px-2.5 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Cobrar</button>}
-                    {due && role !== 'barbero' && <button onClick={() => openEditBooking(b)} title="Editar turno" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-300 hover:text-white"><Pencil className="w-3.5 h-3.5" /></button>}
+                    {((due && role !== 'barbero') || role === 'tecnico') && <button onClick={() => openEditBooking(b)} title="Editar turno" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-300 hover:text-white"><Pencil className="w-3.5 h-3.5" /></button>}
                     {(b.status === 'Cancelado' || b.status === 'Ausente') && role !== 'barbero' && <button onClick={() => handleUpdateBookingStatus(b.id, 'Pendiente')} title="Volver a dejarlo por cobrar" className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-300 hover:text-white">Reactivar</button>}
+                    {role === 'tecnico' && (b.status === 'Cancelado' || b.status === 'Ausente') && <button onClick={() => setForcePay({ id: b.id, method: 'Efectivo', amount: String(b.totalPrice) })} title="Marcar como asistido y cobrado" className="px-2 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Asistió y cobró</button>}
+                    {due && role !== 'barbero' && <button onClick={() => { if (confirm('¿Confirmás que ' + b.clientName + ' no asistió (ausente)?')) handleUpdateBookingStatus(b.id, 'Ausente'); }} className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-400 hover:text-amber-400">Ausente</button>}
                     {due && role !== 'barbero' && <button onClick={() => handleUpdateBookingStatus(b.id, 'Cancelado')} className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-400 hover:text-red-400">Cancelar</button>}
                     {canHistory && <button onClick={() => deleteBooking(b)} title="Eliminar turno" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>}
                   </div>
@@ -2976,7 +3091,10 @@ function App() {
                           <p className="text-xs text-white truncate">{b.time} · {b.clientName} <span className="text-neutral-500">· {b.status}</span></p>
                           <p className="text-[11px] text-neutral-500 truncate">{b.serviceNames} · {(barbers.find(x => x.id === b.barberId) || {}).name}</p>
                         </div>
-                        <button onClick={() => deleteBooking(b)} title="Eliminar" className="shrink-0 p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {role === 'tecnico' && <button onClick={() => setForcePay({ id: b.id, method: 'Efectivo', amount: String(b.totalPrice) })} className="px-2 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Asistió y cobró</button>}
+                          <button onClick={() => deleteBooking(b)} title="Eliminar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -3130,6 +3248,14 @@ function App() {
                       {!editingPayId && <option value="Mixto">Mixto (efectivo + transferencia)</option>}
                     </select></div>
                 </div>
+                {(() => {
+                  const mm = !editingPayId ? payMismatch(payForm) : null;
+                  return mm ? (
+                    <div className="rounded-xl border border-red-500 bg-red-500/15 px-3 py-2.5 text-xs text-red-300 font-semibold animate-pulse">
+                      Atención: {mm.client} está agendado con {mm.assigned}, pero estás registrando el cobro con {mm.chosen}.
+                    </div>
+                  ) : null;
+                })()}
                 <div className="grid grid-cols-2 gap-3">
                   <div><label className={LBL}>Monto total (Gs.)</label><input type="number" inputMode="numeric" value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} className={INP} /></div>
                   <div><label className={LBL}>Fecha</label><input type="date" value={payForm.date} onChange={e => setPayForm({ ...payForm, date: e.target.value })} className={INP} /></div>
@@ -3191,9 +3317,12 @@ function App() {
             </div>
             <div className="lg:col-span-7">
               <div className={CARD}>
-                <h2 className="text-white mb-4">Últimos pagos</h2>
+                <div className="flex items-center justify-between gap-3 mb-4">
+                  <h2 className="text-white">{(role === 'tecnico' ? payListDay : TODAY_STR) === TODAY_STR ? 'Últimos pagos del día' : 'Pagos del ' + payListDay.split('-').reverse().join('/')}</h2>
+                  {role === 'tecnico' && <input type="date" value={payListDay} onChange={e => e.target.value && setPayListDay(e.target.value)} className="bg-[#141414] border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 outline-none" />}
+                </div>
                 <div className="divide-y divide-neutral-800">
-                  {[...payments].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40).map(pm => (
+                  {payments.filter(x => x.date === (role === 'tecnico' ? payListDay : TODAY_STR)).map(pm => (
                     <div key={pm.id} className={`py-3 flex items-center justify-between gap-3 ${pm.voided ? 'opacity-50' : ''}`}>
                       <div className="min-w-0">
                         <p className={`text-sm text-white truncate ${pm.voided ? 'line-through' : ''}`}>{pm.clientName}</p>
@@ -3210,7 +3339,7 @@ function App() {
                       </div>
                     </div>
                   ))}
-                  {payments.length === 0 && <p className="text-sm text-neutral-500 py-6 text-center">Sin pagos registrados.</p>}
+                  {payments.filter(x => x.date === (role === 'tecnico' ? payListDay : TODAY_STR)).length === 0 && <p className="text-sm text-neutral-500 py-6 text-center">Sin pagos registrados en este día.</p>}
                 </div>
               </div>
             </div>
@@ -4510,6 +4639,7 @@ function App() {
                 </div>
               )}
               <div className="flex gap-2 no-print">
+                <button onClick={() => { setCierreOpen(false); setReviewOpen(true); }} className="flex-1 py-2.5 rounded-xl border border-red-500/40 text-sm text-red-300 hover:bg-red-500/10">Revisar turnos</button>
                 <button onClick={() => window.print()} className="flex-1 py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Imprimir</button>
                 <button onClick={() => setCierreOpen(false)} className="flex-1 py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cerrar</button>
               </div>
@@ -4623,6 +4753,73 @@ function App() {
         );
       })()}
 
+      {forcePay && (() => {
+        const b = bookings.find(x => x.id === forcePay.id);
+        if (!b) return null;
+        return (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setForcePay(null)}>
+            <div className="bg-[#141414] border border-[#2b2822] w-full max-w-sm rounded-xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
+              <div>
+                <h3 className="text-white">Marcar como asistido y cobrado</h3>
+                <p className="text-xs text-neutral-500 mt-0.5">{b.clientName} · {b.date} {b.time} · {b.serviceNames}</p>
+              </div>
+              <p className="text-[11px] text-neutral-400 bg-black/30 border border-[#2b2822] rounded-lg px-3 py-2">El turno pasa a «Cobrado» y se registra el pago con la fecha del turno ({b.date}).</p>
+              <div><label className={LBL}>Monto cobrado (Gs.)</label><input type="number" min="0" inputMode="numeric" value={forcePay.amount} onChange={e => setForcePay({ ...forcePay, amount: e.target.value })} className={INP} /></div>
+              <div><label className={LBL}>Método de pago</label>
+                <div className="grid grid-cols-3 gap-2">{METHODS.map(m => <button key={m} type="button" onClick={() => setForcePay({ ...forcePay, method: m })} className={'py-2 rounded-xl text-xs border ' + (forcePay.method === m ? 'bg-[#d4af37] text-black border-[#d4af37] font-semibold' : 'border-[#2b2822] text-neutral-400')}>{m}</button>)}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setForcePay(null)} className="py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cancelar</button>
+                <button type="button" onClick={saveForcePay} className="py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Confirmar</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {reviewOpen && (() => {
+        const today = localToday();
+        const pend = bookings.filter(b => b.date === today && b.status === 'Pendiente').sort((x, y) => x.time.localeCompare(y.time));
+        const mism = reviewMismatches(today);
+        const bn = (id) => (barbers.find(x => x.id === id) || {}).name || '';
+        return (
+          <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4" onClick={() => setReviewOpen(false)}>
+            <div className="bg-[#141414] border border-red-500/60 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:p-6 space-y-4" onClick={e => e.stopPropagation()}>
+              <div className="rounded-xl border border-red-500 bg-red-500/15 px-3 py-2.5">
+                <h2 className="text-red-300">Faltan 10 minutos para el cierre</h2>
+                <p className="text-xs text-red-300/80 mt-0.5">Confirmá las asistencias y revisá los montos. Lo que quede sin cobrar al cierre pasa a «Cancelado».</p>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs uppercase tracking-wider text-[#d4af37]">Turnos sin cobrar ({pend.length})</p>
+                {pend.map(b => (
+                  <div key={b.id} className="rounded-xl border border-[#2b2822] p-2.5 space-y-2">
+                    <div className="flex justify-between gap-3 text-sm"><span className="text-white truncate">{b.time} · {b.clientName}</span><span className="text-white font-semibold shrink-0">{fmt(b.totalPrice)}</span></div>
+                    <p className="text-[11px] text-neutral-500 truncate">{b.serviceNames} · {bn(b.barberId)}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {canPay && <button onClick={() => { pickBooking(b.id); setActiveTab('pagos'); setReviewOpen(false); }} className="px-2.5 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Cobrar</button>}
+                      <button onClick={() => { if (confirm('¿Confirmás que ' + b.clientName + ' no asistió (ausente)?')) handleUpdateBookingStatus(b.id, 'Ausente'); }} className="px-2.5 py-1.5 rounded-lg border border-amber-500/40 text-amber-300 text-[11px] font-semibold">Confirmar ausente</button>
+                      <button onClick={() => handleUpdateBookingStatus(b.id, 'Cancelado')} className="px-2.5 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-400 hover:text-red-400">Cancelar</button>
+                    </div>
+                  </div>
+                ))}
+                {pend.length === 0 && <p className="text-xs text-neutral-500">No quedan turnos sin cobrar.</p>}
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs uppercase tracking-wider text-[#d4af37]">Montos que no coinciden ({mism.length})</p>
+                {mism.map(r => (
+                  <div key={r.b.id} className="rounded-xl border border-red-500/30 bg-red-500/5 p-2.5 text-xs space-y-0.5">
+                    <p className="text-white">{r.b.time} · {r.b.clientName} <span className="text-neutral-500">· {bn(r.b.barberId)}</span></p>
+                    <p className="text-neutral-400">Presupuesto: {fmt(r.b.totalPrice)} · Cobrado: {fmt(r.paid)} · <span className="text-red-400 font-semibold">{r.diff > 0 ? 'Sobran ' + fmt(r.diff) : 'Faltan ' + fmt(-r.diff)}</span></p>
+                  </div>
+                ))}
+                {mism.length === 0 && <p className="text-xs text-neutral-500">Los cobros coinciden con los presupuestos del día.</p>}
+              </div>
+              <button type="button" onClick={() => setReviewOpen(false)} className="w-full py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cerrar</button>
+            </div>
+          </div>
+        );
+      })()}
+
       {editBk && editBkTotals && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditBk(null)}>
           <div className="bg-[#141414] border border-[#2b2822] w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
@@ -4650,10 +4847,11 @@ function App() {
               <span className="text-neutral-400">{editBk.time}{editBkTotals.duration ? ' – ' + editBkTotals.endTime : ''} · {editBkTotals.duration} min</span>
               <span className="text-white font-semibold">{fmt(editBkTotals.price)}</span>
             </div>
-            {editBkIssue && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">Sin turno disponible: {editBkIssue}</p>}
+            {editBk.status === 'Completado' && <p className="text-[11px] text-neutral-400 bg-black/30 border border-[#2b2822] rounded-lg px-3 py-2">Turno ya cobrado: el cambio de barbero, fecha o servicios también se aplica a sus pagos (los montos cobrados no cambian).</p>}
+            {editBkIssue && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{role === 'tecnico' ? 'Aviso: ' : 'Sin turno disponible: '}{editBkIssue}{role === 'tecnico' ? ' Como Técnico podés guardar igual.' : ''}</p>}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setEditBk(null)} className="py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cancelar</button>
-              <button type="button" disabled={!!editBkIssue} onClick={saveEditBooking} className="py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold disabled:opacity-40">Guardar cambios</button>
+              <button type="button" disabled={editBkHard || (!!editBkIssue && role !== 'tecnico')} onClick={saveEditBooking} className="py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold disabled:opacity-40">Guardar cambios</button>
             </div>
           </div>
         </div>
