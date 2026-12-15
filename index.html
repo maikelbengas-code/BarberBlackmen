@@ -1634,6 +1634,60 @@ function App() {
   };
   const goFixDate = (d) => { setAgendaDate(d); setAgendaAnchor(d); };
 
+  // ===== Cobros de Caja que no figuran en la Agenda =====
+  const orphanPays = !canVerify ? [] : payments.filter(x => {
+    if (x.voided || !x.date || x.date > TODAY_STR || products.some(pr => normName(pr.name) === normName(x.concept))) return false;
+    const bk = bookings.find(b => b.id === x.bookingId);
+    return !bk || bk.status === 'Cancelado' || bk.status === 'Ausente';
+  });
+  const syncOrphans = () => {
+    if (!canVerify || !orphanPays.length) return;
+    const detail = orphanPays.slice(0, 12).map(x => `${x.date.split('-').reverse().join('/')} · ${x.clientName} · ${x.concept || 'Corte'} · ${fmt(x.amount)}`).join('\n');
+    if (!confirm(`Se van a pasar ${orphanPays.length} cobro(s) a la Agenda:\n\n${detail}${orphanPays.length > 12 ? '\n…' : ''}\n\n¿Continuar?`)) return;
+    let bks = [...bookings], cls = clients;
+    const links = {}, groups = {};
+    orphanPays.forEach(x => {
+      const n = normName(x.clientName);
+      const k = !n || n === 'cliente' ? x.id : [x.date, x.barberId, n].join('|');
+      (groups[k] = groups[k] || []).push(x);
+    });
+    Object.values(groups).forEach((list, i) => {
+      const x = list[0], n = normName(x.clientName), amount = list.reduce((a, q) => a + q.amount, 0);
+      const client = cls.find(c => normName(`${c.name} ${c.lastname || ''}`) === n);
+      let bk = bks.find(b => b.id === x.bookingId) || (n && n !== 'cliente' && bks.find(b => b.date === x.date && b.barberId === x.barberId && normName(b.clientName) === n && !payments.some(q => !q.voided && q.bookingId === b.id)));
+      const counted = bk && bk.status === 'Completado';
+      if (bk) bks = bks.map(b => b.id === bk.id ? { ...b, status: 'Completado', attended: true } : b);
+      else {
+        const found = list.map(q => services.find(v => normName(v.name) === normName(q.concept))).filter(Boolean);
+        const duration = found.reduce((a, v) => a + (v.duration || 30), 0) || 30;
+        const sc = schedule[new Date(x.date + 'T12:00:00').getDay()];
+        const open = sc && sc.on ? toMin(sc.open) : 540, close = sc && sc.on ? toMin(sc.close) : 1140;
+        // Primer hueco libre del barbero ese día (la hora es aproximada)
+        let start = open;
+        bks.filter(b => b.date === x.date && b.barberId === x.barberId && b.status !== 'Cancelado').sort((a, b) => a.time.localeCompare(b.time))
+          .forEach(b => { if (start + duration > toMin(b.time) && start < toMin(b.time) + (Number(b.duration) || 30)) start = toMin(b.time) + (Number(b.duration) || 30); });
+        if (start + duration > close) start = open;
+        bk = { id: `bk-${Date.now()}-${i}`, clientId: client ? client.id : '', clientName: x.clientName || 'Cliente', clientPhone: client ? client.phone || '' : '', barberId: x.barberId,
+          barberName: (barbers.find(b => b.id === x.barberId) || {}).name || '', serviceIds: found.map(v => v.id), serviceNames: list.map(q => q.concept || 'Corte').join(', '),
+          date: x.date, time: toHHMM(start), duration, endTime: toHHMM(start + duration), totalPrice: amount, status: 'Completado', attended: true, fromCaja: true,
+          createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) };
+        bks.push(bk);
+      }
+      list.forEach(q => { links[q.id] = bk.id; });
+      if (client && !counted) cls = cls.map(c => c.id === client.id ? { ...c, visitsCount: (c.visitsCount || 0) + 1, totalSpent: (c.totalSpent || 0) + amount } : c);
+    });
+    setBookings(bks);
+    setClients(cls);
+    setPayments(payments.map(x => links[x.id] ? { ...x, bookingId: links[x.id] } : x));
+    goFixDate(orphanPays.map(x => x.date).sort().pop());
+  };
+  const orphanBanner = orphanPays.length > 0 && (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#d4af37] bg-[#d4af37]/10 p-3.5">
+      <p className="text-xs">{orphanPays.length} cobro(s) de Caja no figuran en la Agenda.</p>
+      <button type="button" onClick={syncOrphans} className="px-3 py-2 rounded-lg bg-[#d4af37] text-black text-xs font-semibold">Pasar a la Agenda</button>
+    </div>
+  );
+
   const slotIssue = useMemo(() => {
     if (!bookingDate || !bookingTime) return null;
     const sc = schedule[new Date(bookingDate + 'T12:00:00').getDay()];
@@ -2706,6 +2760,7 @@ function App() {
           };
           return (
             <div className="space-y-5">
+              {orphanBanner}
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-white">Agenda y turnos</h2>
@@ -2916,6 +2971,7 @@ function App() {
           {renderCaja()}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5">
+              {orphanBanner}
               <form id="form-cobro" onSubmit={savePayment} className={CARD + ' space-y-4'}>
                 <div className="flex items-center justify-between">
                   <h2 className="text-white">{editingPayId ? 'Modificar pago' : 'Registrar pago'}</h2>
