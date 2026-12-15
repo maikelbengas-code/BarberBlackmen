@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Blackmen">
 <meta name="application-name" content="Blackmen">
-<meta name="app-version" content="1.5.3">
+<meta name="app-version" content="1.6.0">
 <meta name="format-detection" content="telephone=no">
 <title>Blackmen Barbería</title>
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -28,25 +28,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics-compat.js"></script>
-<script>
-/* ===== Estilo de las pantallas de carga y acceso =====
-   'navidad' = estilo navideño (fondo blanco).  'clasico' = estilo 1 (el de siempre).
-   Para volver al estilo 1 basta cambiar la palabra de la línea siguiente por 'clasico'.
-   Para probar sin tocar nada: abrir la web con ?estilo=1 (clásico) o ?estilo=navidad. */
-window.ESTILO_BASE = 'navidad';
-/* Fondo del estilo navideño: 'negro' o 'blanco'. */
-window.FONDO_NAVIDAD = 'negro';
-(function () {
-  var e = window.ESTILO_BASE;
-  try { var q = new URLSearchParams(location.search).get('estilo'); if (q === '1' || q === 'clasico') e = 'clasico'; else if (q === 'navidad') e = 'navidad'; } catch (_) {}
-  var f = window.FONDO_NAVIDAD;
-  try { var g = new URLSearchParams(location.search).get('fondo'); if (g === 'blanco' || g === 'negro') f = g; } catch (_) {}
-  window.ESTILO_PANTALLA = e;
-  window.FONDO_ACTUAL = f;
-  if (e === 'navidad' && f === 'blanco') document.documentElement.className += ' xmas';
-})();
-</script>
-<style>html,body{background:#000;margin:0}html.xmas,html.xmas body{background:#fff}#boot{display:none}html.xmas #boot{display:flex}</style>
+<style>html,body{background:#000;margin:0}</style>
 <style id="mobile-ux">
 /* ===== Ajustes para celulares (Android / iPhone). Solo se agrega, no se cambia el diseño ===== */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -128,13 +110,13 @@ input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-dat
 </style>
 </head>
 <body>
-<div id="root"><div id="boot" style="min-height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#fff"><img src="logo.png" alt="" style="height:96px;width:auto"><p style="margin:0;font:600 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:#9f1d1d;opacity:.85">Felices fiestas</p></div></div>
+<div id="root"></div>
 <script type="text/babel" data-presets="react">
 const { useState, useMemo, useEffect } = React;
 const LUCIDE = window.LucideReact || window.lucideReact || window['lucide-react'];
 const { ChevronDown, Calendar, Clock, User, Phone, Gift, PlusCircle, Search, CheckCircle, XCircle, MessageSquare, Copy, ExternalLink, Scissors, Users, TrendingUp, DollarSign, Filter, UserPlus, AlertTriangle, ChevronRight, Shield, Edit, Trash2, Check, Award, Sparkles, Percent, RefreshCw, Eye, Crown, Flame, Palette, Droplets, Lock, LogOut, Settings, UserCog, Wallet, Receipt, ImagePlus, Pencil, Package, LayoutDashboard } = LUCIDE;
-const Banknote = LUCIDE.Banknote || LUCIDE.HandCoins || LUCIDE.Wallet;
 const MoreIcon = LUCIDE.Menu || LUCIDE.LayoutGrid || ChevronDown;
+const BellIcon = LUCIDE.Bell || AlertTriangle;
 
 // --- INITIAL MOCK DATA ---
 const INITIAL_BARBERS = [
@@ -228,7 +210,8 @@ const INITIAL_CLIENTS = [
   }
 ];
 
-const TODAY_STR = new Date().toISOString().split('T')[0];
+const localISO = (d) => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().split('T')[0]; };
+const TODAY_STR = localISO(new Date());
 
 const INITIAL_BOOKINGS = [
   {
@@ -294,9 +277,9 @@ const INITIAL_USERS = [
 ];
 const ROLE_LABEL = { tecnico: 'Técnico (principal)', admin: 'Administrador', barbero: 'Barbero', caja: 'Caja', recepcion: 'Recepción' };
 const PERMS = {
-  tecnico: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'adelantos', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'config'],
-  admin: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'adelantos', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'config'],
-  recepcion: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'adelantos', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'misganancias', 'config'],
+  tecnico: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'config'],
+  admin: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'config'],
+  recepcion: ['dashboard', 'historial', 'clientes', 'servicios', 'equipo', 'mercaderia', 'inventario', 'pagos', 'gastos', 'finanzas', 'estadisticas', 'misganancias', 'config'],
   caja: ['historial', 'clientes', 'mercaderia', 'inventario', 'pagos'],
   barbero: ['historial', 'misganancias'],
 };
@@ -341,52 +324,9 @@ const INITIAL_PAYMENTS = [
   { id: 'p3', date: daysAgo(5), barberId: 'b2', clientName: 'Roberto Gómez', concept: 'Barba VIP', method: 'Tarjeta', amount: 12000, bookingId: '' },
 ];
 // ===== Versiones de la app / web (subí el número cada vez que publiques un cambio) =====
-const APP_VERSION = '1.7.0';
-const APP_BUILD = '2026-12-04';
+const APP_VERSION = '1.6.0';
+const APP_BUILD = '2026-11-26';
 const CHANGELOG = [
-  { v: '1.7.0', date: '2026-12-04', notes: [
-    'Técnico: puede editar turnos ya cobrados (forzar cambio de barbero, servicios, fecha u hora) y los pagos vinculados se actualizan.',
-    'Técnico: botón «Asistió y cobró» para dar como cobrado un turno cancelado o ausente de cualquier fecha (corrección de errores).',
-    'Caja: aviso en rojo si el cliente está agendado con otro barbero y se registra el cobro con uno distinto.',
-    'Caja: «Últimos pagos» muestra solo los del día (el técnico puede elegir otra fecha).',
-    'Aviso 10 minutos antes del cierre: turnos sin cobrar (confirmar ausente, cancelar o cobrar) y cobros que no coinciden con el presupuesto.',
-    'La sesión se cierra automáticamente tras 15 horas sin actividad.',
-  ] },
-  { v: '1.6.3', date: '2026-12-04', notes: [
-    'Pagos sin turno: si el cliente tiene un turno agendado por recepción ese día (aunque figure cancelado, ausente o pendiente), el pago se vincula a ese horario y el turno pasa a cobrado.',
-    'Agenda: los turnos cancelados se mantienen visibles en su horario (en gris) con botón «Reactivar»; el listado de cancelados y ausentes del día sigue disponible.',
-  ] },
-  { v: '1.6.2', date: '2026-12-04', notes: [
-    'Ganancia por venta: cada venta de mercadería asignada a un barbero o recepcionista le da 10.000 Gs. fijos (la recepción ya no cobra porcentaje sobre lo vendido).',
-    'Caja: nuevo método «Mixto (efectivo + transferencia)»: se indica cuánto pagó en efectivo y el resto se registra como transferencia, con campo de observación.',
-  ] },
-  { v: '1.6.1', date: '2026-12-04', notes: [
-    'Reportes de barberos y recepción: comisión de 10.000 Gs. por cada venta de mercadería asignada a la persona («Vendido por»). Se suma al neto a pagar.',
-  ] },
-  { v: '1.6.0', date: '2026-12-04', notes: [
-    'Caja: el concepto ahora se arma eligiendo los servicios directamente (el monto se suma solo y se puede corregir).',
-    'Ventas: nuevo campo «Cliente» para registrar a quién se vendió cada producto.',
-    'Agenda: se puede editar un turno por cobrar (hora, fecha, barbero y servicios).',
-    'Los turnos que quedan sin cobrar al cierre del día pasan a «Cancelado».',
-    'Versión y actualizaciones: solo las ve el Técnico.',
-  ] },
-  { v: '1.5.3', date: '2026-12-04', notes: [
-    'Carga y acceso vuelven al fondo negro, manteniendo el árbol, las luces y la nieve. El fondo blanco queda disponible (FONDO_NAVIDAD = "blanco").',
-  ] },
-  { v: '1.5.2', date: '2026-12-03', notes: [
-    'Carga y acceso en estilo navideño sobre fondo blanco: árbol más realista con adornos, luces y estrella, nieve suave y formulario en claro.',
-    'El resto de la app no cambia. Para volver al estilo 1 se cambia una sola palabra al inicio del archivo (ESTILO_BASE = "clasico").',
-  ] },
-  { v: '1.5.1', date: '2026-12-03', notes: [
-    'Estilo navideño en la pantalla de carga y en el acceso (luces, nieve, árbol con adornos y estrella brillante, y mensaje de fiestas). El resto de la app queda igual.',
-    'Para volver al estilo 1: cambiar ESTILO_BASE a "clasico" (o probarlo con ?estilo=1 en la dirección).',
-  ] },
-  { v: '1.5.0', date: '2026-12-02', notes: [
-    'Caja: ingresos separados en Efectivo y Transferencia (y Tarjeta), con detalle de cobros del día.',
-    'Caja: se quitó el saldo inicial; cada día cuenta solo sus propios movimientos.',
-    'Ventas: se elige el método de pago y se puede modificar el monto, cambiar efectivo/transferencia o eliminar una venta o consumo.',
-    'Nuevo menú «Adelantos»: se dan adelantos a cada miembro del equipo y se ven sus consumos y lo que le queda a pagar. Se descuentan de su neto.',
-  ] },
   { v: '1.4.0', date: '2026-11-26', notes: [
     'Un Administrador puede vincularse a un barbero (Configuración > Usuarios) y alternar entre la vista Admin y la vista Barbero.',
   ] },
@@ -414,17 +354,6 @@ const CHANGELOG = [
 const PRODUCT_CATS = ['Bebidas', 'Productos', 'Otros'];
 const prodCat = (x) => PRODUCT_CATS.includes(x && x.category) ? x.category : ((x && x.category) ? 'Productos' : 'Otros'); // 'Café' y 'Cuidado del cabello' antiguos pasan a 'Productos'
 const METHODS = ['Efectivo', 'Transferencia', 'Tarjeta'];
-const SALE_COMMISSION = 10000; // Gs. de ganancia fija por cada venta de mercadería asignada a un barbero o recepcionista (cambiar aquí el monto)
-const bmNorm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
-const bmSameName = (a, b) => {
-  const x = bmNorm(a), y = bmNorm(b);
-  if (!x || !y) return false;
-  if (x === y) return true;
-  const tx = x.split(' '), ty = y.split(' ');
-  const [sh, lo] = tx.length <= ty.length ? [tx, ty] : [ty, tx];
-  return sh.every(t => lo.includes(t));
-};
-const localToday = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fmt = (n) => Number(n || 0).toLocaleString('es-PY') + ' Gs.';
 const CARD = 'bg-[#141414] border border-[#2b2822] rounded-xl p-4 sm:p-6';
 const INP = 'w-full bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-xl px-3 py-2.5 text-sm text-neutral-100 outline-none';
@@ -443,14 +372,6 @@ const firebaseConfig = {
 const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
-// Cierre de sesión por inactividad: pasadas 15 horas sin usar la app se pide entrar de nuevo
-const INACTIVITY_MS = 15 * 60 * 60 * 1000;
-const LAST_ACTIVE_KEY = 'bm_last_active';
-let SESSION_EXPIRED_BOOT = false;
-try {
-  const lastAct = Number(localStorage.getItem(LAST_ACTIVE_KEY) || 0);
-  if (lastAct && Date.now() - lastAct > INACTIVITY_MS) { SESSION_EXPIRED_BOOT = true; localStorage.removeItem(LAST_ACTIVE_KEY); auth.signOut().catch(() => {}); }
-} catch (e) {}
 // La sesión queda guardada en cada dispositivo (hasta que toquen "Salir")
 auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
 auth.languageCode = 'es';
@@ -617,202 +538,6 @@ aside button.bg-\\[\\#d4af37\\]::after { content: ''; position: absolute; inset:
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 `;
 
-// ===== ESTILO DE PANTALLAS DE CARGA Y ACCESO =====
-// El interruptor está al inicio del archivo (window.ESTILO_BASE = 'navidad' o 'clasico').
-const ESTILO_PANTALLA = window.ESTILO_PANTALLA || 'navidad';
-const ES_NAVIDAD = ESTILO_PANTALLA === 'navidad';
-const ES_CLARO = ES_NAVIDAD && window.FONDO_ACTUAL === 'blanco'; // fondo blanco solo si se elige
-
-const XMAS_CSS = `
-.xmas-layer{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
-.xmas-flake{position:absolute;top:-14px;border-radius:50%;background:#dfe7f0;box-shadow:0 0 3px rgba(148,163,184,.6);animation:xmas-fall linear infinite}
-@keyframes xmas-fall{0%{transform:translate3d(0,-6vh,0)}50%{transform:translate3d(16px,52vh,0)}100%{transform:translate3d(-10px,110vh,0)}}
-.xmas-bulb{position:absolute;width:8px;height:12px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;transform:translateX(-50%);animation:xmas-twinkle 3.2s ease-in-out infinite}
-.xmas-bulb::before{content:'';position:absolute;top:-4px;left:50%;width:4px;height:5px;margin-left:-2px;background:#4b5563;border-radius:1px}
-@keyframes xmas-twinkle{0%,100%{opacity:1}50%{opacity:.5}}
-html:not(.xmas) .xmas-label{color:#f26a6a}
-.xmas-dark .xmas-flake{background:#fff;box-shadow:0 0 6px rgba(255,255,255,.55)}
-.xmas-label{color:#9f1d1d;letter-spacing:.32em;text-transform:uppercase;font-size:11px;font-weight:600}
-@keyframes xmas-pulse{0%,100%{opacity:.6}50%{opacity:1}}
-.xmas-pulse{animation:xmas-pulse 2.6s ease-in-out infinite}
-.xmas-lite{animation:xmas-twinkle 3s ease-in-out infinite}
-.xmas-glow{transform-box:fill-box;transform-origin:center;animation:xmas-glow 3.4s ease-in-out infinite}
-@keyframes xmas-glow{0%,100%{opacity:.6;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
-.xmas-spark{transform-box:fill-box;transform-origin:center;animation:xmas-spark 2.6s ease-in-out infinite}
-@keyframes xmas-spark{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:.95;transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){.xmas-flake,.xmas-bulb,.xmas-pulse,.xmas-lite,.xmas-glow,.xmas-spark{animation:none}}
-`;
-const XmasBackdrop = React.memo(() => {
-  const colors = ['#b91c1c', '#2f7d4a', '#c9a227', '#b91c1c', '#2f7d4a', '#d6d3d1'];
-  const segs = 6, per = 4, W = 800;
-  let d = 'M0 2';
-  for (let k = 0; k < segs; k++) { const x0 = (W / segs) * k, x1 = (W / segs) * (k + 1); d += ' Q' + ((x0 + x1) / 2).toFixed(1) + ' 34 ' + x1.toFixed(1) + ' 2'; }
-  const bulbs = [];
-  for (let k = 0; k < segs; k++) for (let j = 0; j < per; j++) {
-    const t = (j + 0.5) / per, x = (W / segs) * (k + t), n = k * per + j;
-    bulbs.push({ left: (x / W) * 100, top: 2 + 64 * t * (1 - t) + 3, c: colors[n % colors.length], delay: (n % 6) * 0.35 });
-  }
-  const flakes = Array.from({ length: 28 }, (_, i) => ({ left: (i * 37 + 11) % 100, size: 3 + (i % 4), dur: 10 + (i % 7) * 1.7, delay: -((i % 11) * 1.5), op: 0.55 + (i % 4) * 0.1 }));
-  return (
-    <div className={'xmas-layer' + (ES_CLARO ? '' : ' xmas-dark')} aria-hidden="true">
-      <style>{XMAS_CSS}</style>
-      {flakes.map((f, i) => <span key={i} className="xmas-flake" style={{ left: f.left + '%', width: f.size, height: f.size, opacity: f.op, animationDuration: f.dur + 's', animationDelay: f.delay + 's' }} />)}
-      <div style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: 46 }}>
-        <svg style={{ position: 'absolute', left: 0, top: 0, width: '100%' }} height="46" viewBox="0 0 800 46" preserveAspectRatio="none"><path d={d} fill="none" stroke={ES_CLARO ? '#2f4f3a' : '#52525b'} strokeWidth="1.4" vectorEffect="non-scaling-stroke" /></svg>
-        {bulbs.map((b, i) => <span key={i} className="xmas-bulb" style={{ left: b.left + '%', top: b.top, background: b.c, boxShadow: '0 0 10px ' + b.c + (ES_CLARO ? '66' : 'aa'), animationDelay: b.delay + 's' }} />)}
-      </div>
-    </div>
-  );
-});
-
-const XmasTree = React.memo(({ className = 'h-40', uid = 'a' }) => {
-  let seed = 11;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const CX = 110, id = (n) => 'xt-' + n + '-' + uid;
-  const tiers = [[34, 84, 28], [58, 122, 42], [88, 160, 57], [122, 198, 72], [158, 236, 88]];
-  const f1 = (n) => Math.round(n * 10) / 10;
-
-  // contorno irregular de cada piso: laterales con ramitas y borde inferior con ramas caídas
-  const shapes = tiers.map(([a, b, hw]) => {
-    const pts = [];
-    const steps = 8;
-    for (let k = 1; k <= steps; k++) { const t = k / steps; const out = k % 2 ? 0 : 2.2 + rnd() * 2.4; pts.push([CX - hw * t - out, a + (b - a) * t + (k % 2 ? 0 : 1.5)]); }
-    let d = 'M' + CX + ' ' + a;
-    pts.forEach(([x, y]) => { d += ' L' + f1(x) + ' ' + f1(y); });
-    const m = Math.max(5, Math.round(hw / 7.5));
-    const xl = CX - hw - 2, xr = CX + hw + 2, tips = [];
-    for (let j = 0; j <= m; j++) tips.push([xl + ((xr - xl) * j) / m, b + 4 + rnd() * 6 - (j === 0 || j === m ? 3 : 0)]);
-    for (let j = 1; j <= m; j++) {
-      const [x0] = tips[j - 1], [x1, y1] = tips[j];
-      d += ' Q' + f1((x0 + x1) / 2) + ' ' + f1(b - 3 - rnd() * 3) + ' ' + f1(x1) + ' ' + f1(y1);
-    }
-    for (let k = steps; k >= 1; k--) { const t = k / steps; const out = k % 2 ? 0 : 2.2 + rnd() * 2.4; d += ' L' + f1(CX + hw * t + out) + ' ' + f1(a + (b - a) * t + (k % 2 ? 0 : 1.5)); }
-    d += ' Z';
-    // agujas
-    let lite = '', dark = '';
-    for (let n = 0; n < 95; n++) {
-      const y = a + 6 + (b - a - 4) * rnd(), half = (hw + 2) * ((y - a) / (b - a)), x = CX + (rnd() * 2 - 1) * half, dir = x >= CX ? 1 : -1;
-      const seg = 'M' + f1(x) + ' ' + f1(y) + ' l' + f1(dir * (4 + rnd() * 5)) + ' ' + f1(3 + rnd() * 4) + ' ';
-      if (n % 2) lite += seg; else dark += seg;
-    }
-    return { a, b, hw, d, lite, dark };
-  });
-
-  // adornos: [piso, fracción vertical, fracción horizontal, color, radio]
-  const balls = [
-    [0, .62, -.35, 'g', 3.4], [0, .76, .35, 'r', 3.4],
-    [1, .66, -.5, 'r', 4], [1, .74, .15, 's', 4], [1, .84, .55, 'g', 4],
-    [2, .64, -.6, 'g', 4.4], [2, .72, -.05, 'r', 4.4], [2, .82, .5, 's', 4.4], [2, .9, -.4, 'r', 4.4],
-    [3, .64, .2, 'r', 4.6], [3, .7, -.55, 's', 4.6], [3, .8, .05, 'g', 4.6], [3, .88, .6, 'r', 4.6], [3, .9, -.25, 'g', 4.6],
-    [4, .64, -.15, 'g', 4.8], [4, .7, .55, 'r', 4.8], [4, .78, -.62, 's', 4.8], [4, .84, 0, 'r', 4.8], [4, .9, .38, 'g', 4.8], [4, .92, -.8, 's', 4.8],
-  ].map(([ti, fy, fx, c, r]) => { const [a, b, hw] = tiers[ti]; return { x: CX + hw * fy * fx, y: a + (b - a) * fy, c, r }; });
-
-  // guirnaldas de luces cálidas
-  const swags = tiers.slice(1).map(([a, b, hw]) => {
-    const y0 = a + (b - a) * .58, half = hw * .58 * .9, sag = 11 + hw / 12;
-    const P0 = [CX - half, y0], C = [CX, y0 + sag * 2 - 2], P2 = [CX + half, y0];
-    const pt = (t) => [(1 - t) * (1 - t) * P0[0] + 2 * (1 - t) * t * C[0] + t * t * P2[0], (1 - t) * (1 - t) * P0[1] + 2 * (1 - t) * t * C[1] + t * t * P2[1]];
-    return { d: 'M' + f1(P0[0]) + ' ' + f1(P0[1]) + ' Q' + f1(C[0]) + ' ' + f1(C[1]) + ' ' + f1(P2[0]) + ' ' + f1(P2[1]), lights: Array.from({ length: 7 }, (_, i) => pt(0.09 + i * 0.137)) };
-  });
-
-  const starPts = Array.from({ length: 10 }, (_, i) => { const r = i % 2 === 0 ? 14 : 6, an = (-90 + i * 36) * Math.PI / 180; return [110 + r * Math.cos(an), 24 + r * Math.sin(an)]; });
-  const star = starPts.map(([x, y]) => f1(x) + ',' + f1(y)).join(' ');
-  const gifts = [
-    { x: 30, y: 258, w: 30, h: 24, box: '#a61e1e', rib: '#d4af37' },
-    { x: 64, y: 268, w: 18, h: 14, box: '#1f5a3a', rib: '#d8dde3' },
-    { x: 148, y: 262, w: 26, h: 20, box: '#f1ede4', rib: '#b91c1c' },
-    { x: 177, y: 270, w: 16, h: 12, box: '#c9a227', rib: '#b91c1c' },
-  ];
-  const ballFill = { r: 'url(#' + id('br') + ')', g: 'url(#' + id('bg') + ')', s: 'url(#' + id('bs') + ')' };
-
-  return (
-    <svg viewBox="0 0 220 292" className={className + ' w-auto'} role="img" aria-label="Árbol de Navidad">
-      <defs>
-        <linearGradient id={id('foliage')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3f9150" /><stop offset=".55" stopColor="#1f6a38" /><stop offset="1" stopColor="#0f4426" /></linearGradient>
-        <linearGradient id={id('shadow')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".42" /></linearGradient>
-        <radialGradient id={id('br')} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#ff8a80" /><stop offset=".45" stopColor="#c62828" /><stop offset="1" stopColor="#6f1010" /></radialGradient>
-        <radialGradient id={id('bg')} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff0b3" /><stop offset=".45" stopColor="#d4af37" /><stop offset="1" stopColor="#7a5c0e" /></radialGradient>
-        <radialGradient id={id('bs')} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#ffffff" /><stop offset=".5" stopColor="#cfd6df" /><stop offset="1" stopColor="#68768a" /></radialGradient>
-        <radialGradient id={id('halo')}><stop offset="0" stopColor="#fff2b8" stopOpacity=".95" /><stop offset="1" stopColor="#ffd45a" stopOpacity="0" /></radialGradient>
-        <radialGradient id={id('starGlow')}><stop offset="0" stopColor="#ffd966" stopOpacity=".65" /><stop offset="1" stopColor="#ffd966" stopOpacity="0" /></radialGradient>
-        <linearGradient id={id('star')} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff4b8" /><stop offset=".5" stopColor="#f2c230" /><stop offset="1" stopColor="#b8860b" /></linearGradient>
-        <linearGradient id={id('pot')} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#8f1d1d" /><stop offset=".5" stopColor="#a82626" /><stop offset="1" stopColor="#5a0f0f" /></linearGradient>
-        <radialGradient id={id('ground')}><stop offset="0" stopColor="#000" stopOpacity=".2" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient>
-        {shapes.map((t, i) => <clipPath key={i} id={id('c' + i)}><path d={t.d} /></clipPath>)}
-      </defs>
-
-      <ellipse cx="110" cy="284" rx="100" ry="6" fill={'url(#' + id('ground') + ')'} />
-      <rect x="103" y="232" width="14" height="24" fill="#5b3a1e" />
-
-      {[4, 3, 2, 1, 0].map(i => {
-        const t = shapes[i];
-        return (
-          <g key={i}>
-            {i < 4 && <g clipPath={'url(#' + id('c' + (i + 1)) + ')'}><path d={t.d} transform="translate(0 7)" fill="#000" opacity=".34" /><path d={t.d} transform="translate(0 13)" fill="#000" opacity=".16" /></g>}
-            <path d={t.d} fill={'url(#' + id('foliage') + ')'} />
-            <g clipPath={'url(#' + id('c' + i) + ')'}>
-              <path d={'M' + CX + ' ' + (t.a - 2) + ' L' + (CX + t.hw + 12) + ' ' + (t.b + 14) + ' L' + CX + ' ' + (t.b + 14) + ' Z'} fill="#000" opacity=".2" />
-              <path d={'M' + CX + ' ' + (t.a - 2) + ' L' + (CX - t.hw - 12) + ' ' + (t.b + 14) + ' L' + (CX - t.hw * .35) + ' ' + (t.b + 14) + ' Z'} fill="#9be3a8" opacity=".09" />
-              <path d={t.dark} fill="none" stroke="#082e17" strokeWidth=".9" strokeLinecap="round" opacity=".55" />
-              <path d={t.lite} fill="none" stroke="#7fcf8c" strokeWidth=".8" strokeLinecap="round" opacity=".42" />
-              <rect x="0" y={t.b - 20} width="220" height="40" fill={'url(#' + id('shadow') + ')'} />
-            </g>
-            <path d={t.d} fill="none" stroke="#06301a" strokeWidth=".6" opacity=".55" />
-          </g>
-        );
-      })}
-
-      {swags.map((w, i) => (
-        <g key={i}>
-          <path d={w.d} fill="none" stroke="#15301f" strokeWidth=".7" opacity=".7" />
-          {w.lights.map(([x, y], j) => (
-            <g key={j} className="xmas-lite" style={{ animationDelay: ((i * 7 + j) * 0.37 % 3) + 's' }}>
-              <circle cx={x} cy={y} r="4.6" fill={'url(#' + id('halo') + ')'} />
-              <circle cx={x} cy={y + 1} r="1.5" fill={j % 3 === 1 ? '#ffd27a' : '#fff6cf'} />
-            </g>
-          ))}
-        </g>
-      ))}
-
-      {balls.map((b, i) => (
-        <g key={i}>
-          <path d={'M' + f1(b.x) + ' ' + f1(b.y - b.r - 4.5) + ' L' + f1(b.x) + ' ' + f1(b.y - b.r - 1)} stroke="#caa84a" strokeWidth=".6" fill="none" />
-          <rect x={f1(b.x - 1.7)} y={f1(b.y - b.r - 2.1)} width="3.4" height="2.6" rx=".6" fill="#d4af37" stroke="#7a5c0e" strokeWidth=".25" />
-          <circle cx={f1(b.x)} cy={f1(b.y)} r={b.r} fill={ballFill[b.c]} stroke="rgba(0,0,0,.28)" strokeWidth=".4" />
-          <ellipse cx={f1(b.x - b.r * .38)} cy={f1(b.y - b.r * .42)} rx={f1(b.r * .26)} ry={f1(b.r * .17)} fill="#fff" opacity=".8" transform={'rotate(-35 ' + f1(b.x - b.r * .38) + ' ' + f1(b.y - b.r * .42) + ')'} />
-        </g>
-      ))}
-
-      <path d="M88 252 H132 L127 277 H93 Z" fill={'url(#' + id('pot') + ')'} />
-      <rect x="85" y="248" width="50" height="6" rx="2" fill={'url(#' + id('bg') + ')'} stroke="#7a5c0e" strokeWidth=".4" />
-      <path d="M98 262 H122" stroke="#d4af37" strokeWidth=".8" opacity=".7" />
-
-      {gifts.map((g, i) => {
-        const cx = g.x + g.w / 2, bw = Math.max(3, g.w * .14);
-        return (
-          <g key={i}>
-            <rect x={g.x} y={g.y} width={g.w} height={g.h} rx="1.2" fill={g.box} />
-            <rect x={g.x + g.w * .62} y={g.y} width={g.w * .38} height={g.h} rx="1.2" fill="#000" opacity=".16" />
-            <rect x={g.x} y={g.y} width={g.w} height={g.h * .2} rx="1.2" fill="#fff" opacity=".16" />
-            <rect x={cx - bw / 2} y={g.y} width={bw} height={g.h} fill={g.rib} />
-            <rect x={g.x} y={g.y + g.h * .46} width={g.w} height={bw} fill={g.rib} opacity=".95" />
-            <ellipse cx={cx - 3.6} cy={g.y - 1.6} rx="3.6" ry="2.2" fill={g.rib} transform={'rotate(-24 ' + (cx - 3.6) + ' ' + (g.y - 1.6) + ')'} stroke="rgba(0,0,0,.2)" strokeWidth=".3" />
-            <ellipse cx={cx + 3.6} cy={g.y - 1.6} rx="3.6" ry="2.2" fill={g.rib} transform={'rotate(24 ' + (cx + 3.6) + ' ' + (g.y - 1.6) + ')'} stroke="rgba(0,0,0,.2)" strokeWidth=".3" />
-            <circle cx={cx} cy={g.y - 1} r="1.6" fill={g.rib} stroke="rgba(0,0,0,.25)" strokeWidth=".3" />
-          </g>
-        );
-      })}
-
-      <circle className="xmas-glow" cx="110" cy="24" r="30" fill={'url(#' + id('starGlow') + ')'} />
-      <polygon points={star} fill={'url(#' + id('star') + ')'} stroke="#a97c0a" strokeWidth=".7" strokeLinejoin="round" />
-      {starPts.map(([x, y], i) => { const n = starPts[(i + 1) % 10]; return <polygon key={i} points={'110,24 ' + f1(x) + ',' + f1(y) + ' ' + f1(n[0]) + ',' + f1(n[1])} fill={i % 2 ? '#7a5400' : '#ffffff'} opacity={i % 2 ? .16 : .28} />; })}
-      {[[84, 12, 4], [138, 14, 3.2], [110, -2, 3.4], [92, 40, 2.6], [130, 38, 2.6]].map(([x, y, r], i) => (
-        <path key={i} className="xmas-spark" style={{ animationDelay: (i * 0.5) + 's' }} d={'M' + x + ' ' + (y - r) + ' L' + (x + r * .22) + ' ' + (y - r * .22) + ' L' + (x + r) + ' ' + y + ' L' + (x + r * .22) + ' ' + (y + r * .22) + ' L' + x + ' ' + (y + r) + ' L' + (x - r * .22) + ' ' + (y + r * .22) + ' L' + (x - r) + ' ' + y + ' L' + (x - r * .22) + ' ' + (y - r * .22) + ' Z'} fill="#fff3b0" stroke="#e0b73a" strokeWidth=".25" />
-      ))}
-    </svg>
-  );
-});
-
 const Logo = ({ className = 'h-12' }) => {
   const [failed, setFailed] = useState(false);
   return failed ? (
@@ -950,7 +675,6 @@ function App() {
   // Cuando hay sesión de Firebase, buscar el usuario del sistema con ese correo
   useEffect(() => {
     if (!fbUser || isAuthed) return;
-    if (SESSION_EXPIRED_BOOT) { auth.signOut().catch(() => {}); return; }
     const mail = (fbUser.email || '').trim().toLowerCase();
     const byMail = users.find(x => (x.email || '').trim().toLowerCase() === mail);
     const usersRef = db.collection(STATE_COL).doc('bm_users');
@@ -1058,31 +782,6 @@ function App() {
     setIsAuthed(false); setLoginUser(''); setLoginPass(''); setAuthMsg(''); setLoginError(false);
   };
 
-  // Sesión vencida por inactividad
-  useEffect(() => {
-    if (authReady && !fbUser && SESSION_EXPIRED_BOOT) { SESSION_EXPIRED_BOOT = false; setAuthMsg('Tu sesión se cerró por inactividad (más de 15 horas). Ingresá de nuevo.'); }
-  }, [authReady, fbUser]);
-  useEffect(() => {
-    if (!isAuthed) return;
-    let lastWrite = 0;
-    const stamp = () => { const n = Date.now(); if (n - lastWrite > 30000) { lastWrite = n; try { localStorage.setItem(LAST_ACTIVE_KEY, String(n)); } catch (e) {} } };
-    const check = () => {
-      let last = 0; try { last = Number(localStorage.getItem(LAST_ACTIVE_KEY) || 0); } catch (e) {}
-      if (last && Date.now() - last > INACTIVITY_MS) {
-        try { localStorage.removeItem(LAST_ACTIVE_KEY); } catch (e) {}
-        logout();
-        setTimeout(() => setAuthMsg('Tu sesión se cerró por inactividad (más de 15 horas). Ingresá de nuevo.'), 0);
-      }
-    };
-    stamp();
-    const evs = ['pointerdown', 'keydown', 'touchstart', 'scroll', 'mousemove'];
-    evs.forEach(e => window.addEventListener(e, stamp, { passive: true }));
-    const onVis = () => { if (document.visibilityState === 'visible') check(); };
-    document.addEventListener('visibilitychange', onVis);
-    const t = setInterval(check, 60000);
-    return () => { evs.forEach(e => window.removeEventListener(e, stamp)); document.removeEventListener('visibilitychange', onVis); clearInterval(t); };
-  }, [isAuthed]);
-
   // ===== Cambiar mi contraseña (todos los roles) =====
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -1152,6 +851,7 @@ function App() {
   const [goals, setGoals] = usePersist('bm_goals', {});
   const [cash, setCash] = usePersist('bm_cash', {});
   const [cajaDay, setCajaDay] = useState(TODAY_STR);
+  const [salesDay, setSalesDay] = useState(TODAY_STR);
   const [repTab, setRepTab] = useState('resumen');
   const [prodFormOpen, setProdFormOpen] = useState(false);
   const [prodForm, setProdForm] = useState({ name: '', category: 'Bebidas', detail: '', price: '', stock: '', min: '', img: '' });
@@ -1564,83 +1264,68 @@ function App() {
 
   const [payments, setPayments] = usePersist('bm_payments', []);
   const [commissions, setCommissions] = usePersist('bm_comm', { b1: 50, b2: 50, b3: 50 });
-  const [payForm, setPayForm] = useState({ bookingId: '', clientName: '', barberId: 'b1', method: 'Efectivo', amount: '', concept: '', serviceIds: [], extra: '', cashPart: '', note: '', date: TODAY_STR, receipt: '' });
+  const [payForm, setPayForm] = useState({ bookingId: '', clientName: '', barberId: 'b1', method: 'Efectivo', amount: '', concept: '', date: TODAY_STR, receipt: '' });
 
   const pickBooking = (id) => {
     const b = bookings.find(x => x.id === id);
     if (!b) return setPayForm({ ...payForm, bookingId: '' });
-    setPayForm({ ...payForm, bookingId: id, clientName: b.clientName, barberId: b.barberId, amount: String(b.totalPrice), concept: b.serviceNames, serviceIds: [...(b.serviceIds || [])], extra: '', date: b.date });
+    setCajaDay(b.date);
+    setPayForm({ ...payForm, bookingId: id, clientName: b.clientName, barberId: b.barberId, amount: String(b.totalPrice), concept: b.serviceNames, date: b.date });
   };
-  const emptyPay = (barberId) => ({ bookingId: '', clientName: '', barberId, method: 'Efectivo', amount: '', concept: '', serviceIds: [], extra: '', cashPart: '', note: '', date: TODAY_STR, receipt: '' });
-  // Concepto del cobro: se eligen los servicios y el monto se suma solo (se puede corregir a mano)
-  const togglePayService = (id) => {
-    const cur = payForm.serviceIds || [];
-    const ids = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id];
-    const total = ids.reduce((a, sid) => a + Number((services.find(sv => sv.id === sid) || {}).price || 0), 0);
-    setPayForm({ ...payForm, serviceIds: ids, amount: ids.length ? String(total) : '' });
-  };
-  const payConceptOf = (f) => {
-    const names = (f.serviceIds || []).map(id => (services.find(sv => sv.id === id) || {}).name).filter(Boolean);
-    const extra = (f.extra || '').trim();
-    if (!names.length && !extra) return (f.concept || '').trim();
-    return [...names, extra].filter(Boolean).join(' + ');
-  };
-  // Si el cliente está agendado con otro barbero y se registra el cobro con uno distinto
-  const payMismatch = (f) => {
-    if (!f || (!f.clientName && !f.bookingId)) return null;
-    const nameOf = (id) => (barbers.find(x => x.id === id) || {}).name || '—';
-    let list;
-    if (f.bookingId) { const b = bookings.find(x => x.id === f.bookingId); list = b ? [b] : []; }
-    else {
-      const paidIds = new Set(payments.filter(x => !x.voided && x.bookingId).map(x => x.bookingId));
-      list = bookings.filter(b => b.date === f.date && !paidIds.has(b.id) && bmSameName(b.clientName, f.clientName));
-    }
-    if (!list.length || list.some(b => b.barberId === f.barberId)) return null;
-    return { client: list[0].clientName, assigned: [...new Set(list.map(b => nameOf(b.barberId)))].join(' / '), chosen: nameOf(f.barberId) };
-  };
+  const emptyPay = (barberId) => ({ bookingId: '', clientName: '', barberId, method: 'Efectivo', amount: '', concept: '', date: TODAY_STR, receipt: '' });
   const savePayment = (e) => {
     e.preventDefault();
     const amount = Number(payForm.amount);
     if (!amount || amount <= 0) return alert('Ingrese un monto válido.');
-    const mm = !editingPayId ? payMismatch(payForm) : null;
-    if (mm && !confirm('ATENCIÓN: ' + mm.client + ' está agendado con ' + mm.assigned + ' y estás registrando el cobro con ' + mm.chosen + '. ¿Registrar igual?')) return;
-    const concept = payConceptOf(payForm);
-    const { cashPart, ...payRest } = payForm;
-    const data = { ...payRest, concept, note: (payForm.note || '').trim() };
-    if (!editingPayId && payForm.method === 'Mixto') {
-      const cash = Number(cashPart);
-      if (!cash || cash <= 0 || cash >= amount) return alert('Pago mixto: el efectivo debe ser mayor a 0 y menor al total. El resto se registra como transferencia.');
-      const sid = `sp-${Date.now()}`;
-      const base = { ...data, clientName: payForm.clientName || 'Cliente', splitId: sid };
-      setPayments([{ ...base, id: `${sid}-t`, method: 'Transferencia', amount: amount - cash }, { ...base, id: `${sid}-e`, method: 'Efectivo', amount: cash }, ...payments]);
-      if (payForm.bookingId) handleUpdateBookingStatus(payForm.bookingId, 'Completado');
-      setPayForm(emptyPay(payForm.barberId));
-      return;
-    }
-    if (!editingPayId && payments.some(x => !x.voided && x.date === payForm.date && x.amount === amount && (x.clientName || '').trim().toLowerCase() === (payForm.clientName || '').trim().toLowerCase() && (x.concept || '') === concept) && !confirm('Ya existe un pago idéntico ese día. ¿Registrarlo de todos modos?')) return;
+    if (!editingPayId && payments.some(x => !x.voided && x.date === payForm.date && x.amount === amount && (x.clientName || '').trim().toLowerCase() === (payForm.clientName || '').trim().toLowerCase() && (x.concept || '') === (payForm.concept || '')) && !confirm('Ya existe un pago idéntico ese día. ¿Registrarlo de todos modos?')) return;
     if (editingPayId) {
-      setPayments(payments.map(x => x.id === editingPayId ? { ...x, ...data, amount, clientName: payForm.clientName || 'Cliente' } : x));
+      setPayments(payments.map(x => x.id === editingPayId ? { ...x, ...payForm, amount, clientName: payForm.clientName || 'Cliente' } : x));
       setEditingPayId(null);
     } else {
-      setPayments([{ ...data, id: `p-${Date.now()}`, amount, clientName: payForm.clientName || 'Cliente' }, ...payments]);
-      if (payForm.bookingId) handleUpdateBookingStatus(payForm.bookingId, 'Completado');
+      const bk = findPayBooking(payForm);
+      if (bk && bk.barberId !== payForm.barberId) { setPayCheck({ bk, form: { ...payForm }, amount }); return; }
+      finishPayment({ ...payForm, ...(bk ? { bookingId: bk.id } : {}) }, amount, bk);
+      return;
     }
     setPayForm(emptyPay(payForm.barberId));
   };
-  const editPayment = (pm) => { setEditingPayId(pm.id); setPayForm({ ...emptyPay(pm.barberId), ...pm, amount: String(pm.amount), serviceIds: pm.serviceIds || [], extra: pm.serviceIds ? (pm.extra || '') : (pm.concept || '') }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const normName = (t) => (t || '').trim().toLowerCase();
+  // Turno al que corresponde el cobro: el elegido o, si no eligió, el único turno del mismo cliente ese día
+  const findPayBooking = (f) => {
+    if (f.bookingId) return bookings.find(x => x.id === f.bookingId) || null;
+    if (!normName(f.clientName)) return null;
+    const cands = bookings.filter(x => x.date === f.date && normName(x.clientName) === normName(f.clientName) && x.status !== 'Completado');
+    const pend = cands.filter(x => x.status === 'Pendiente');
+    const pool = pend.length ? pend : cands;
+    return pool.length === 1 ? pool[0] : null;
+  };
+  const finishPayment = (form, amount, bk) => {
+    setPayments([{ ...form, id: `p-${Date.now()}`, amount, clientName: form.clientName || 'Cliente' }, ...payments]);
+    if (bk) handleUpdateBookingStatus(bk.id, 'Completado');
+    setPayForm(emptyPay(form.barberId));
+  };
+  // who: 'cobro' = atendió el barbero del cobro (se corrige la agenda); 'agenda' = atendió el de la agenda (se corrige el cobro)
+  const resolvePayCheck = (who) => {
+    if (!payCheck) return;
+    const { bk, form, amount } = payCheck;
+    if (who === 'cobro') reassignBooking(bk.id, form.barberId);
+    finishPayment({ ...form, bookingId: bk.id, barberId: who === 'cobro' ? form.barberId : bk.barberId }, amount, bk);
+    setPayCheck(null);
+  };
+  const editPayment = (pm) => { setEditingPayId(pm.id); setPayForm({ ...emptyPay(pm.barberId), ...pm, amount: String(pm.amount) }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const cancelEdit = () => { setEditingPayId(null); setPayForm(emptyPay(payForm.barberId)); };
   const voidPayment = (pm) => {
     if (!confirm('¿Anular este pago? Dejará de contar en los balances.')) return;
-    setPayments(payments.map(x => (x.id === pm.id || (pm.splitId && x.splitId === pm.splitId)) ? { ...x, voided: true } : x));
+    setPayments(payments.map(x => x.id === pm.id ? { ...x, voided: true } : x));
     if (pm.bookingId) handleUpdateBookingStatus(pm.bookingId, 'Pendiente');
   };
   const deletePayment = (pm) => {
     if (!pm.voided) return;
     if (!confirm('¿Eliminar definitivamente este pago anulado? No se puede deshacer.')) return;
-    setPayments(payments.filter(x => !(x.id === pm.id || (pm.splitId && x.splitId === pm.splitId))));
+    setPayments(payments.filter(x => x.id !== pm.id));
   };
   const restorePayment = (pm) => {
-    setPayments(payments.map(x => (x.id === pm.id || (pm.splitId && x.splitId === pm.splitId)) ? { ...x, voided: false } : x));
+    setPayments(payments.map(x => x.id === pm.id ? { ...x, voided: false } : x));
     if (pm.bookingId) handleUpdateBookingStatus(pm.bookingId, 'Completado');
   };
   const handleReceipt = async (e) => {
@@ -1669,16 +1354,10 @@ function App() {
   const [agendaDate, setAgendaDate] = useState(TODAY_STR);
   const [agendaAnchor, setAgendaAnchor] = useState(TODAY_STR);
   const [expenses, setExpenses] = usePersist('bm_expenses', []);
-  const [advances, setAdvances] = usePersist('bm_advances', []);
-  const [advForm, setAdvForm] = useState({ barberId: '', amount: '', method: 'Efectivo', date: TODAY_STR, note: '' });
   const [finPeriod, setFinPeriod] = useState('mes');
   const [gastoMonths, setGastoMonths] = useState(6);
   const [expForm, setExpForm] = useState({ date: TODAY_STR, category: EXPENSE_CATS[0], concept: '', amount: '' });
   const [editingPayId, setEditingPayId] = useState(null);
-  const [payConceptOpen, setPayConceptOpen] = useState(false);
-  const [payListDay, setPayListDay] = useState(TODAY_STR);
-  const [forcePay, setForcePay] = useState(null);
-  const [reviewOpen, setReviewOpen] = useState(false);
   const [receiptView, setReceiptView] = useState(null);
   const [newUser, setNewUser] = useState({ username: '', email: '', password: '', role: 'barbero' });
   const canPay = (PERMS[role] || []).includes('pagos');
@@ -1743,6 +1422,7 @@ function App() {
   const [cierreOpen, setCierreOpen] = useState(false);
   const [nowTick, setNowTick] = useState(Date.now());
   useEffect(() => { const i = setInterval(() => setNowTick(Date.now()), 30000); return () => clearInterval(i); }, []);
+  useEffect(() => { if (localISO(new Date(nowTick)) !== TODAY_STR) { try { window.location.reload(); } catch (e) {} } }, [nowTick]);
   const [newProduct, setNewProduct] = useState({ name: '', category: 'Bebidas', price: '' });
   const addProduct = (e) => {
     e.preventDefault();
@@ -1755,7 +1435,7 @@ function App() {
   const [myDay, setMyDay] = useState('');
   const [finDay, setFinDay] = useState('');
   const [finType, setFinType] = useState('todos');
-  const [saleForm, setSaleForm] = useState({ type: 'venta', productId: 'pr1', qty: 1, barberId: '', clientName: '', date: TODAY_STR, method: 'Efectivo' });
+  const [saleForm, setSaleForm] = useState({ type: 'venta', productId: 'pr1', qty: 1, barberId: '', date: TODAY_STR });
   const me = users.find(u => u.id === currentUserId);
   const myLinked = !!(me && me.barberId && barbers.some(b => b.id === me.barberId));
   const myBarberId = myLinked ? me.barberId : (barbers[0] && barbers[0].id);
@@ -1767,6 +1447,93 @@ function App() {
     setActiveTab((PERMS[next] || ['historial'])[0]);
     setUserMenuOpen(false);
   };
+
+  // ===== Verificación de atención y cierre del día =====
+  const canVerify = ['admin', 'tecnico', 'recepcion'].includes(role);
+  const [dayCheckOpen, setDayCheckOpen] = useState(false);
+  const [turnAsk, setTurnAsk] = useState(null);
+  const [payCheck, setPayCheck] = useState(null);
+  const [dayCheckSeen, setDayCheckSeen] = useState(() => { try { return localStorage.getItem('bm_daycheck_seen') || ''; } catch (e) { return ''; } });
+  const nowD = new Date(nowTick);
+  const nowMinutes = nowD.getHours() * 60 + nowD.getMinutes();
+  const todaySched = schedule[new Date(TODAY_STR + 'T12:00:00').getDay()];
+  const closeMinutes = todaySched && todaySched.on ? toMin(todaySched.close) : 19 * 60;
+  const dayEnded = nowMinutes >= closeMinutes;
+  const dayCheckKey = TODAY_STR + (dayEnded ? ':fin' : ':ini');
+  // Turnos sin cobrar: días anteriores (hasta 7) y hoy una vez terminada la jornada
+  const unchargedBks = bookings
+    .filter(b => b.status === 'Pendiente' && b.date >= addDays(TODAY_STR, -7) && (b.date < TODAY_STR || (b.date === TODAY_STR && dayEnded)))
+    .sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
+  const markDayCheckSeen = () => { setDayCheckSeen(dayCheckKey); try { localStorage.setItem('bm_daycheck_seen', dayCheckKey); } catch (e) {} };
+  useEffect(() => {
+    if (!isAuthed || !canVerify || dayCheckOpen || unchargedBks.length === 0 || dayCheckSeen === dayCheckKey) return;
+    setDayCheckOpen(true);
+    if (dayEnded && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try { new Notification('Blackmen · Cierre del día', { body: unchargedBks.length + ' turnos sin cobrar: confirmá si fueron atendidos.' }); } catch (e) {}
+    }
+  }, [isAuthed, canVerify, dayCheckOpen, unchargedBks.length, dayCheckSeen, dayCheckKey, dayEnded]);
+  const markAttended = (id, val = true) => setBookings(prev => prev.map(b => b.id === id ? { ...b, attended: val, attendedAt: val ? new Date().toISOString().replace('T', ' ').substring(0, 16) : '' } : b));
+  const restoreAttended = (id) => { handleUpdateBookingStatus(id, 'Pendiente'); markAttended(id, true); };
+  const reassignBooking = (id, barberId) => setBookings(prev => prev.map(b => b.id === id ? { ...b, prevBarberId: b.barberId, barberId, barberName: (barbers.find(x => x.id === barberId) || {}).name || b.barberName } : b));
+
+  // ===== Cargar o corregir servicios de días anteriores (técnico, admin y recepción) =====
+  const [fix, setFix] = useState(null);
+  const openFix = (b) => {
+    if (!canVerify) return;
+    setFix(b ? { id: b.id, date: b.date, time: b.time, barberId: b.barberId, client: b.clientName, phone: b.clientPhone || '', clientId: b.clientId, serviceIds: [...(b.serviceIds || [])], price: String(b.totalPrice), paid: b.status === 'Completado', method: (payments.find(x => x.bookingId === b.id && !x.voided) || {}).method || 'Efectivo' }
+      : { id: null, date: agendaDate, time: '09:00', barberId: agendaBarber !== 'todos' ? agendaBarber : (stylists[0] || {}).id, client: '', phone: '', clientId: '', serviceIds: [], price: '', paid: true, method: 'Efectivo' });
+  };
+  const toggleFixService = (sid) => setFix(f => {
+    const ids = f.serviceIds.includes(sid) ? f.serviceIds.filter(x => x !== sid) : [...f.serviceIds, sid];
+    return { ...f, serviceIds: ids, price: String(ids.reduce((a, i) => a + ((services.find(x => x.id === i) || {}).price || 0), 0)) };
+  });
+  const saveFix = (e) => {
+    e.preventDefault();
+    if (!canVerify) return;
+    const old = fix.id ? bookings.find(x => x.id === fix.id) : null;
+    if (fix.id && !old) { alert('Este turno ya fue eliminado.'); setFix(null); return; }
+    const name = fix.client.trim(), price = Number(fix.price);
+    if (!fix.date || fix.date > TODAY_STR) return alert('Elegí una fecha de hoy o anterior.');
+    if (!fix.time || !name || !fix.barberId) return alert('Completá hora, cliente y barbero.');
+    if (!fix.serviceIds.length) return alert('Elegí al menos un servicio.');
+    if (!(price > 0)) return alert('Ingresá un precio válido.');
+    const fullName = (c) => `${c.name} ${c.lastname || ''}`.trim();
+    let client = clients.find(c => c.id === fix.clientId && normName(fullName(c)) === normName(name))
+      || clients.find(c => normName(fullName(c)) === normName(name) && (!fix.phone.trim() || (c.phone || '').trim() === fix.phone.trim()));
+    const isNew = !client;
+    if (isNew) client = { id: `c-${Date.now()}`, name, lastname: '', phone: fix.phone.trim(), birthdate: '', registrationDate: fix.date, preferredBarberId: fix.barberId, preferences: '', observations: '', visitsCount: 0, totalSpent: 0 };
+    const chosen = fix.serviceIds.map(i => services.find(x => x.id === i)).filter(Boolean);
+    const same = old && [...(old.serviceIds || [])].sort().join() === [...fix.serviceIds].sort().join();
+    const duration = same ? old.duration : chosen.reduce((a, x) => a + (x.duration || 30), 0);
+    const serviceNames = same ? old.serviceNames : chosen.map(x => x.name).join(', ');
+    const start = toMin(fix.time);
+    const clash = bookings.some(x => x.id !== fix.id && x.date === fix.date && x.barberId === fix.barberId && x.status !== 'Cancelado' && x.status !== 'Ausente' && toMin(x.time) < start + duration && toMin(x.time) + (Number(x.duration) || 0) > start);
+    if (clash && !confirm('Ese barbero ya tiene un turno en ese horario. ¿Guardar igual?')) return;
+    const wasPaid = !!old && old.status === 'Completado';
+    if (wasPaid && !fix.paid && !confirm('El cobro de este servicio se va a anular. ¿Continuar?')) return;
+    const id = old ? old.id : `bk-${Date.now()}`;
+    const linked = payments.filter(x => x.bookingId === id && !x.voided);
+    if (fix.paid && !wasPaid && !linked.length && payments.some(x => !x.voided && !x.bookingId && x.date === fix.date && normName(x.clientName) === normName(name))
+      && !confirm('Ya hay un cobro suelto de este cliente ese día. ¿Registrar otro? Se sumaría dos veces.')) return;
+    const bk = { ...(old || { createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) }), id, clientId: client.id, clientName: name, clientPhone: client.phone || fix.phone.trim(),
+      barberId: fix.barberId, barberName: (barbers.find(x => x.id === fix.barberId) || {}).name || '', serviceIds: [...fix.serviceIds], serviceNames, date: fix.date, time: fix.time, duration, endTime: toHHMM(start + duration), totalPrice: price,
+      status: fix.paid ? 'Completado' : (old && !wasPaid ? old.status : 'Pendiente'), ...(old && old.barberId !== fix.barberId ? { prevBarberId: old.barberId } : {}) };
+    setBookings(old ? bookings.map(x => x.id === id ? bk : x) : [bk, ...bookings]);
+    let list = isNew ? [client, ...clients] : clients;
+    const bump = (cid, n, amount) => { list = list.map(c => c.id === cid ? { ...c, visitsCount: Math.max(0, (c.visitsCount || 0) + n), totalSpent: Math.max(0, (c.totalSpent || 0) + amount) } : c); };
+    if (wasPaid) bump(old.clientId, -1, -old.totalPrice);
+    if (fix.paid) bump(client.id, 1, price);
+    setClients(list);
+    const base = { date: fix.date, barberId: fix.barberId, clientName: name, concept: serviceNames };
+    if (!fix.paid) setPayments(payments.map(x => x.bookingId === id ? { ...x, voided: true } : x));
+    else if (linked.length) {
+      setPayments(payments.map(x => x.bookingId === id && !x.voided ? { ...x, ...base, ...(linked.length === 1 ? { method: fix.method, ...(price !== old.totalPrice ? { amount: price } : {}) } : {}) } : x));
+      if (linked.length > 1 && price !== old.totalPrice) alert('Este servicio tiene varios cobros: revisá los montos en Caja.');
+    } else if (!wasPaid) setPayments([{ ...base, id: `p-${Date.now()}`, method: fix.method, amount: price, bookingId: id, receipt: '' }, ...payments]);
+    goFixDate(fix.date);
+    setFix(null);
+  };
+  const goFixDate = (d) => { setAgendaDate(d); setAgendaAnchor(d); };
 
   const slotIssue = useMemo(() => {
     if (!bookingDate || !bookingTime) return null;
@@ -1787,161 +1554,9 @@ function App() {
     const barberId = consumo ? (saleForm.barberId || (barbers[0] && barbers[0].id)) : (saleForm.soldBy || '');
     if (typeof pr.stock === 'number' && qty > pr.stock) return alert('Stock insuficiente: quedan ' + pr.stock + ' unidades.');
     setProducts(products.map(q => q.id === pr.id && typeof q.stock === 'number' ? { ...q, stock: Math.max(0, q.stock - qty) } : q));
-    setSales([{ id: `s-${Date.now()}`, time: new Date().toTimeString().slice(0, 5), date: saleForm.date, type: saleForm.type, productId: pr.id, name: pr.name, qty, unitPrice: pr.price, total: qty * pr.price, barberId, ...(consumo ? {} : { method: saleForm.method || 'Efectivo', clientName: (saleForm.clientName || '').trim() }) }, ...sales]);
-    setSaleForm({ ...saleForm, qty: 1, clientName: '' });
+    setSales([{ id: `s-${Date.now()}`, time: new Date().toTimeString().slice(0, 5), date: saleForm.date, type: saleForm.type, productId: pr.id, name: pr.name, qty, unitPrice: pr.price, total: qty * pr.price, barberId }, ...sales]);
+    setSaleForm({ ...saleForm, qty: 1 });
   };
-
-  // ----- Editar un turno ya registrado (hora, fecha, barbero y servicios) mientras está por cobrar -----
-  const [editBk, setEditBk] = useState(null);
-  const openEditBooking = (b) => setEditBk({ id: b.id, clientName: b.clientName, status: b.status, date: b.date, time: b.time, barberId: b.barberId, serviceIds: [...(b.serviceIds || [])] });
-  const editBkTotals = useMemo(() => {
-    if (!editBk) return null;
-    let price = 0, duration = 0; const names = [];
-    editBk.serviceIds.forEach(id => { const sv = services.find(x => x.id === id); if (sv) { price += Number(sv.price) || 0; duration += Number(sv.duration) || 0; names.push(sv.name); } });
-    const ok = /^\d{2}:\d{2}$/.test(editBk.time || '');
-    return { price, duration, serviceNames: names.join(', '), endTime: ok ? toHHMM(toMin(editBk.time) + duration) : '--:--' };
-  }, [editBk, services]);
-  const editBkIssue = useMemo(() => {
-    if (!editBk || !editBkTotals) return null;
-    if (!editBk.serviceIds.length) return 'elegí al menos un servicio.';
-    if (!editBk.date || !editBk.time) return 'elegí fecha y hora.';
-    const sc = schedule[new Date(editBk.date + 'T12:00:00').getDay()];
-    if (!sc || !sc.on) return 'la barbería no atiende ese día.';
-    const st = toMin(editBk.time), en = st + editBkTotals.duration;
-    if (st < toMin(sc.open)) return `la atención comienza a las ${sc.open}.`;
-    if (en > toMin(sc.close)) return `el servicio (${editBkTotals.duration} min) no termina antes del cierre (${sc.close}).`;
-    const clash = bookings.find(x => x.id !== editBk.id && x.barberId === editBk.barberId && x.date === editBk.date && x.status !== 'Cancelado' && x.status !== 'Ausente' && st < toMin(x.time) + (Number(x.duration) || 0) && en > toMin(x.time));
-    if (clash) return `el barbero ya tiene un turno de ${clash.time} a ${clash.endTime || toHHMM(toMin(clash.time) + (Number(clash.duration) || 0))}.`;
-    return null;
-  }, [editBk, editBkTotals, bookings, schedule]);
-  const editBkHard = !!editBk && (!editBk.serviceIds.length || !editBk.date || !editBk.time);
-  const saveEditBooking = () => {
-    if (!editBk || editBkHard || (editBkIssue && role !== 'tecnico')) return;
-    const old = bookings.find(x => x.id === editBk.id);
-    if (old && old.status === 'Completado' && editBkTotals.price !== old.totalPrice) setClients(prev => prev.map(c => c.id === old.clientId ? { ...c, totalSpent: Math.max(0, (c.totalSpent || 0) - old.totalPrice + editBkTotals.price) } : c));
-    if (old && payments.some(x => x.bookingId === old.id)) {
-      const svcChanged = JSON.stringify([...(old.serviceIds || [])].sort()) !== JSON.stringify([...editBk.serviceIds].sort());
-      setPayments(payments.map(x => x.bookingId === old.id ? { ...x, barberId: editBk.barberId, date: editBk.date, ...(svcChanged ? { serviceIds: [...editBk.serviceIds], concept: editBkTotals.serviceNames, extra: '' } : {}) } : x));
-    }
-    const br = barbers.find(x => x.id === editBk.barberId);
-    setBookings(bookings.map(x => x.id === editBk.id ? { ...x, date: editBk.date, time: editBk.time, barberId: editBk.barberId, barberName: br ? br.name : x.barberName, serviceIds: [...editBk.serviceIds], serviceNames: editBkTotals.serviceNames, duration: editBkTotals.duration, endTime: editBkTotals.endTime, totalPrice: editBkTotals.price } : x));
-    setEditBk(null);
-  };
-
-  // ----- Cierre del día: lo que queda sin cobrar pasa a «Cancelado» -----
-  const cancelUnpaidBookings = (upTo, includeToday) => {
-    setBookings(prev => prev.map(b => (b.status === 'Pendiente' && (b.date < upTo || (includeToday && b.date === upTo))) ? { ...b, status: 'Cancelado', autoCancelled: true } : b));
-  };
-  useEffect(() => {
-    const check = () => {
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-      const sc = schedule[now.getDay()];
-      const afterClose = !!sc && !!sc.on && (now.getHours() * 60 + now.getMinutes() >= toMin(sc.close));
-      const stale = bookings.some(b => b.status === 'Pendiente' && (b.date < today || (afterClose && b.date === today)));
-      if (stale) cancelUnpaidBookings(today, afterClose);
-    };
-    check();
-    const t = setInterval(check, 60000);
-    return () => clearInterval(t);
-  }, [bookings, schedule]);
-
-  // ----- Pagos sin turno: se vinculan al turno que dejó agendado la recepción (mismo día y cliente) y lo marcan como cobrado -----
-  useEffect(() => {
-    const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
-    const sameName = (a, b) => {
-      const x = norm(a), y = norm(b);
-      if (!x || !y) return false;
-      if (x === y) return true;
-      const tx = x.split(' '), ty = y.split(' ');
-      const [sh, lo] = tx.length <= ty.length ? [tx, ty] : [ty, tx];
-      return sh.every(t => lo.includes(t));
-    };
-    const used = new Set(payments.filter(x => !x.voided && x.bookingId).map(x => x.bookingId));
-    const groups = new Map();
-    payments.filter(x => !x.voided && !x.bookingId && x.clientName && norm(x.clientName) !== 'cliente').forEach(x => {
-      const k = x.splitId || x.id;
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(x);
-    });
-    const payLink = new Map(); const toComplete = new Set();
-    groups.forEach(list => {
-      const p0 = list[0];
-      const amt = list.reduce((a, x) => a + Number(x.amount || 0), 0);
-      const cands = bookings.filter(b => b.date === p0.date && ['Cancelado', 'Ausente', 'Pendiente'].includes(b.status) && !used.has(b.id) && sameName(b.clientName, p0.clientName))
-        .sort((a, b) => ((a.barberId === p0.barberId ? 0 : 1) - (b.barberId === p0.barberId ? 0 : 1)) || (Math.abs((a.totalPrice || 0) - amt) - Math.abs((b.totalPrice || 0) - amt)) || a.time.localeCompare(b.time));
-      if (!cands.length) return;
-      used.add(cands[0].id);
-      list.forEach(x => payLink.set(x.id, cands[0].id));
-      toComplete.add(cands[0].id);
-    });
-    if (!payLink.size) return;
-    setPayments(prev => prev.map(x => payLink.has(x.id) && !x.bookingId ? { ...x, bookingId: payLink.get(x.id) } : x));
-    toComplete.forEach(id => handleUpdateBookingStatus(id, 'Completado'));
-  }, [payments, bookings]);
-
-  // ----- Técnico: dar como asistido y cobrado un turno de cualquier fecha (corrección de errores) -----
-  const saveForcePay = () => {
-    if (role !== 'tecnico' || !forcePay) return;
-    const b = bookings.find(x => x.id === forcePay.id);
-    const amount = Number(forcePay.amount);
-    if (!b) return setForcePay(null);
-    if (!amount || amount <= 0) return alert('Ingresá un monto válido.');
-    setPayments([{ id: `p-${Date.now()}`, bookingId: b.id, clientName: b.clientName, barberId: b.barberId, method: forcePay.method || 'Efectivo', amount, concept: b.serviceNames, serviceIds: [...(b.serviceIds || [])], extra: '', note: 'Corregido por el técnico', date: b.date, receipt: '' }, ...payments]);
-    handleUpdateBookingStatus(b.id, 'Completado');
-    setForcePay(null);
-  };
-
-  // ----- Revisión 10 minutos antes del cierre: turnos sin cobrar / ausencias y montos que no coinciden -----
-  const reviewMismatches = (day) => bookings.filter(b => b.date === day && b.status === 'Completado').map(b => {
-    const paid = payments.filter(x => !x.voided && x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
-    return { b, paid, diff: paid - Number(b.totalPrice || 0) };
-  }).filter(r => r.diff !== 0);
-  useEffect(() => {
-    if (!isAuthed || !(role === 'tecnico' || role === 'admin' || role === 'recepcion')) return;
-    const check = () => {
-      const now = new Date(); const today = localToday(now);
-      const sc = schedule[now.getDay()];
-      if (!sc || !sc.on) return;
-      const nowM = now.getHours() * 60 + now.getMinutes(), closeM = toMin(sc.close);
-      if (nowM < closeM - 10 || nowM >= closeM) return;
-      let seen = ''; try { seen = localStorage.getItem('bm_review_' + today) || ''; } catch (e) {}
-      if (seen) return;
-      if (!bookings.some(b => b.date === today && b.status === 'Pendiente') && !reviewMismatches(today).length) return;
-      try { localStorage.setItem('bm_review_' + today, '1'); } catch (e) {}
-      setReviewOpen(true);
-    };
-    check();
-    const t = setInterval(check, 30000);
-    return () => clearInterval(t);
-  }, [isAuthed, role, schedule, bookings, payments]);
-
-  const [editSale, setEditSale] = useState(null);
-  const saveEditSale = () => {
-    const total = Number(editSale.total);
-    if (!total || total <= 0) return alert('Ingresá un monto válido.');
-    setSales(sales.map(x => x.id === editSale.id ? { ...x, total, unitPrice: Math.round(total / (Number(x.qty) || 1)), ...(x.type === 'venta' ? { method: editSale.method || 'Efectivo', clientName: (editSale.clientName || '').trim() } : {}) } : x));
-    setEditSale(null);
-  };
-  const deleteSale = (x) => {
-    if (!window.confirm('¿Eliminar este registro (' + x.qty + ' × ' + x.name + ' · ' + fmt(x.total) + ')? Se devuelve la cantidad al stock.')) return;
-    setProducts(products.map(q => q.id === x.productId && typeof q.stock === 'number' ? { ...q, stock: q.stock + Number(x.qty || 0) } : q));
-    setSales(sales.filter(q => q.id !== x.id));
-  };
-  const addAdvance = (e) => {
-    e.preventDefault();
-    const barberId = advForm.barberId || (barbers[0] && barbers[0].id);
-    const amount = Number(advForm.amount);
-    if (!barberId) return alert('Elegí a un miembro del equipo.');
-    if (!amount || amount <= 0) return alert('Ingresá un monto válido.');
-    const st = barberStats(barberId, statsPeriod, statsDay);
-    const disp = Math.max(0, st.net);
-    if (amount > disp && !window.confirm('El adelanto (' + fmt(amount) + ') es mayor a lo que tiene disponible en el período (' + fmt(disp) + '). ¿Registrarlo igual?')) return;
-    setAdvances([{ id: 'adv-' + Date.now(), date: advForm.date || TODAY_STR, time: new Date().toTimeString().slice(0, 5), barberId, amount, method: advForm.method || 'Efectivo', note: (advForm.note || '').trim() }, ...advances]);
-    setAdvForm({ ...advForm, barberId, amount: '', note: '' });
-  };
-  const delAdvance = (a) => { if (window.confirm('¿Eliminar este adelanto de ' + fmt(a.amount) + '?')) setAdvances(advances.filter(x => x.id !== a.id)); };
 
   const barberStats = (id, period, day) => {
     const inP = (d) => day ? d === day : inRange(d, period);
@@ -1951,19 +1566,17 @@ function App() {
     const pc = Number(commissions[id] ?? 50);
     const sold = sales.filter(x => x.type === 'venta' && x.barberId === id && inP(x.date));
     const cons = sales.filter(x => x.type === 'consumo' && x.barberId === id && inP(x.date)).reduce((a, x) => a + x.total, 0);
-    const adv = advances.filter(x => x.barberId === id && inP(x.date)).reduce((a, x) => a + Number(x.amount || 0), 0);
     const week = payments.filter(x => x.barberId === id && !x.voided && inRange(x.date, 'semana')).reduce((a, x) => a + x.amount, 0);
     const soldT = sold.reduce((a, x) => a + x.total, 0);
     const mem = barbers.find(x => x.id === id) || {};
     const isRec = mem.kind === 'recepcion';
     const base = isRec ? Math.round(Number(mem.salary || 0) * (day ? 1 : ({ hoy: 1, semana: 7, quincena: 15, mes: 30, ano: 360 }[period] || 30)) / 30) : 0;
-    const share = Math.round(total * pc / 100);
-    const saleComm = sold.length * SALE_COMMISSION;
+    const share = Math.round((total + (isRec ? soldT : 0)) * pc / 100);
     return {
-      isRec, base, saleComm, saleCount: sold.length,
+      isRec, base,
       clients: new Set(bks.map(x => x.clientId)).size,
       services: bks.reduce((a, x) => a + ((x.serviceIds || []).length || 1), 0),
-      total, pc, share, cons, adv, net: share + base + saleComm - cons - adv,
+      total, pc, share, cons, net: share + base - cons,
       soldQty: sold.reduce((a, x) => a + Number(x.qty || 0), 0),
       soldTotal: sold.reduce((a, x) => a + x.total, 0),
       week, goal: Number(goals[id] || 0),
@@ -1981,9 +1594,7 @@ function App() {
       [role === 'barbero' ? 'Mis ganancias' : 'Comisión (' + st.pc + '%)', fmt(st.share)],
       ...(st.isRec ? [['Salario base (del período)', fmt(st.base)]] : []),
       ['Productos vendidos', st.soldQty + (st.soldQty && role !== 'barbero' ? ' · ' + fmt(st.soldTotal) : '')],
-      ['Comisión por ventas (' + st.saleCount + ' × ' + fmt(SALE_COMMISSION) + ')', fmt(st.saleComm)],
       ['Consumo personal', '- ' + fmt(st.cons)],
-      ['Adelantos', '- ' + fmt(st.adv)],
     ];
     return (
       <div className="space-y-3">
@@ -2014,7 +1625,7 @@ function App() {
     const T = (k) => rows.reduce((a, r) => a + r.s[k], 0);
     const logo = new URL('logo.png', location.href).href;
     const own = role === 'barbero';
-    const tr = rows.map(r => '<tr><td class="n">' + esc(r.b.name) + '</td><td>' + r.s.clients + '</td><td>' + r.s.services + '</td>' + (own ? '' : '<td>' + fmt(r.s.total) + '</td>') + (own ? '' : '<td>' + r.s.pc + '%</td>') + '<td>' + fmt(r.s.share) + '</td><td>' + r.s.soldQty + '</td><td>' + fmt(r.s.saleComm) + '</td><td>- ' + fmt(r.s.cons) + '</td><td>- ' + fmt(r.s.adv) + '</td><td class="g">' + fmt(r.s.net) + '</td></tr>').join('');
+    const tr = rows.map(r => '<tr><td class="n">' + esc(r.b.name) + '</td><td>' + r.s.clients + '</td><td>' + r.s.services + '</td>' + (own ? '' : '<td>' + fmt(r.s.total) + '</td>') + (own ? '' : '<td>' + r.s.pc + '%</td>') + '<td>' + fmt(r.s.share) + '</td><td>' + r.s.soldQty + '</td><td>- ' + fmt(r.s.cons) + '</td><td class="g">' + fmt(r.s.net) + '</td></tr>').join('');
     const kpi = (own ? [['Clientes atendidos', T('clients')], ['Servicios realizados', T('services')], ['Mis ganancias', fmt(T('share'))], ['Ganancia neta', fmt(T('net'))]] : [['Clientes atendidos', T('clients')], ['Servicios realizados', T('services')], ['Producción total', fmt(T('total'))], ['Comisiones', fmt(T('share'))]]).map(k => '<div class="k"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>').join('');
     const html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte ' + esc(label) + ' - Blackmen Barbería</title><style>' +
       '@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font-family:Inter,Helvetica,Arial,sans-serif;color:#151515;background:#fff}' +
@@ -2024,8 +1635,8 @@ function App() {
       'tfoot td{background:#000!important;color:#fff;font-weight:700;border:0}tfoot td.g{color:#d4af37}.f{margin-top:22px;padding-top:10px;border-top:1px solid #d9d6cf;font-size:10.5px;color:#78716c;display:flex;justify-content:space-between}' +
       '.btn{position:fixed;right:18px;bottom:18px;background:#d4af37;color:#000;border:0;border-radius:10px;padding:12px 20px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body>' +
       '<div class="h"><img src="' + logo + '" alt="Blackmen Barbería" onerror="this.style.display=\'none\'"><div class="t"><h1>Reporte de rendimiento del equipo</h1><p>' + esc(label) + '</p></div></div>' +
-      '<div class="w"><div class="ks">' + kpi + '</div><table><thead><tr><th>Barbero</th><th>Clientes</th><th>Servicios</th>' + (own ? '' : '<th>Producción</th>') + '' + (own ? '' : '<th>Com. %</th>') + '<th>' + (own ? 'Mis ganancias' : 'Comisión') + '</th><th>Prod. vendidos</th><th>Com. ventas</th><th>Consumo</th><th>Adelantos</th><th>Neto</th></tr></thead><tbody>' + tr +
-      '</tbody><tfoot><tr><td class="n">TOTAL</td><td>' + T('clients') + '</td><td>' + T('services') + '</td>' + (own ? '' : '<td>' + fmt(T('total')) + '</td>') + (own ? '' : '<td></td>') + '<td>' + fmt(T('share')) + '</td><td>' + T('soldQty') + '</td><td>- ' + fmt(T('cons')) + '</td><td>- ' + fmt(T('adv')) + '</td><td class="g">' + fmt(T('net')) + '</td></tr></tfoot></table>' +
+      '<div class="w"><div class="ks">' + kpi + '</div><table><thead><tr><th>Barbero</th><th>Clientes</th><th>Servicios</th>' + (own ? '' : '<th>Producción</th>') + '' + (own ? '' : '<th>Com. %</th>') + '<th>' + (own ? 'Mis ganancias' : 'Comisión') + '</th><th>Prod. vendidos</th><th>Consumo</th><th>Neto</th></tr></thead><tbody>' + tr +
+      '</tbody><tfoot><tr><td class="n">TOTAL</td><td>' + T('clients') + '</td><td>' + T('services') + '</td>' + (own ? '' : '<td>' + fmt(T('total')) + '</td>') + (own ? '' : '<td></td>') + '<td>' + fmt(T('share')) + '</td><td>' + T('soldQty') + '</td><td>- ' + fmt(T('cons')) + '</td><td class="g">' + fmt(T('net')) + '</td></tr></tfoot></table>' +
       '<div class="f"><span>Blackmen Barbería · Más que un corte, elevamos tu estilo</span><span>Generado el ' + new Date().toLocaleString('es-PY') + '</span></div></div>' +
       '<button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button></body></html>';
     const w = window.open('', '_blank');
@@ -2113,18 +1724,14 @@ function App() {
   };
   const cajaCalc = (day) => {
     const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
-    const open = 0; // sin saldo inicial: cada día cuenta solo sus propios movimientos
-    const mOf = (x) => x.method || 'Efectivo';
+    const open = 0; // cada día arranca en cero: no se arrastra el cierre anterior
     const pays = payments.filter(x => !x.voided && x.date === day);
     const vs = sales.filter(x => x.type === 'venta' && x.date === day);
     const exps = expenses.filter(x => x.date === day);
-    const advs = advances.filter(x => x.date === day);
-    const byM = (m) => sum(pays.filter(x => x.method === m), x => x.amount) + sum(vs.filter(x => mOf(x) === m), x => x.total);
-    const inCash = byM('Efectivo'), inTransfer = byM('Transferencia'), inCard = byM('Tarjeta');
-    const advCash = sum(advs.filter(x => mOf(x) === 'Efectivo'), x => x.amount);
-    const advOther = sum(advs, x => x.amount) - advCash;
-    const out = sum(exps, x => x.amount) + advCash;
-    return { open, inCash, inTransfer, inCard, inOther: inTransfer + inCard, totalIn: inCash + inTransfer + inCard, advCash, advOther, out, final: open + inCash - out, pays, vs, exps, advs };
+    const inCash = sum(pays.filter(x => x.method === 'Efectivo'), x => x.amount) + sum(vs, x => x.total);
+    const inOther = sum(pays.filter(x => x.method !== 'Efectivo'), x => x.amount);
+    const out = sum(exps, x => x.amount);
+    return { open, inCash, inOther, out, final: open + inCash - out, pays, vs, exps };
   };
   const renderCaja = () => {
     const c = cajaCalc(cajaDay);
@@ -2132,13 +1739,13 @@ function App() {
     const setRec = (patch) => setCash({ ...cash, [cajaDay]: { ...rec, ...patch } });
     const counted = rec.counted === undefined || rec.counted === '' ? null : Number(rec.counted);
     const diff = counted === null ? null : counted - c.final;
-    const bN = (id) => (barbers.find(x => x.id === id) || {}).name || '';
     const moves = [
-      ...c.pays.map(x => ({ k: x.id, tag: 'Servicio', title: x.clientName, sub: (x.concept || 'Pago') + ' · ' + x.method + (x.note ? ' · ' + x.note : ''), amt: x.amount, t: '' })),
-      ...c.vs.map(x => ({ k: x.id, tag: 'Venta', title: x.qty + ' × ' + x.name, sub: x.method || 'Efectivo', amt: x.total, t: x.time || '' })),
+      ...c.pays.map(x => ({ k: x.id, tag: 'Servicio', title: x.clientName, sub: (x.concept || 'Pago') + ' · ' + x.method, amt: x.amount, t: '' })),
+      ...c.vs.map(x => ({ k: x.id, tag: 'Venta', title: x.qty + ' × ' + x.name, sub: 'Efectivo', amt: x.total, t: x.time || '' })),
       ...c.exps.map(x => ({ k: x.id, tag: 'Gasto', title: x.concept, sub: x.category, amt: -x.amount, t: '' })),
-      ...c.advs.map(x => ({ k: x.id, tag: 'Adelanto', title: bN(x.barberId), sub: (x.note || 'Adelanto') + ' · ' + (x.method || 'Efectivo') + ((x.method || 'Efectivo') === 'Efectivo' ? '' : ' (no sale de la caja)'), amt: -x.amount, t: x.time || '' })),
     ];
+    const dayBks = bookings.filter(x => x.date === cajaDay && x.status !== 'Cancelado').sort((x, y) => x.time.localeCompare(y.time));
+    const dueBks = dayBks.filter(x => x.status === 'Pendiente');
     const tile = (l, v, cls, sub) => <div className={'rounded-xl p-4 border ' + cls}><p className="text-[11px] opacity-80">{l}</p><p className="text-lg sm:text-xl font-bold text-white mt-1 break-words">{v}</p>{sub && <p className="text-[11px] text-neutral-500 mt-1">{sub}</p>}</div>;
     return (
       <div className="space-y-4">
@@ -2151,32 +1758,41 @@ function App() {
             {cajaDay !== TODAY_STR && <button type="button" onClick={() => setCajaDay(TODAY_STR)} className="px-3 py-2 rounded-lg bg-[#d4af37] text-black text-xs font-semibold">Hoy</button>}
           </div>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {tile('Ingresos en efectivo', fmt(c.inCash), 'bg-emerald-500/5 border-emerald-500/30 text-emerald-400')}
-          {tile('Ingresos por transferencia', fmt(c.inTransfer), 'bg-blue-500/5 border-blue-500/30 text-blue-400', c.inCard ? '+ ' + fmt(c.inCard) + ' con tarjeta' : '')}
-          {tile('Egresos (efectivo)', '- ' + fmt(c.out), 'bg-red-500/5 border-red-500/30 text-red-400', c.advCash ? 'Incluye adelantos: ' + fmt(c.advCash) : '')}
-          {tile('Saldo final (efectivo)', fmt(c.final), 'bg-[#d4af37]/10 border-[#d4af37]/50 text-[#d4af37]')}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {tile('Ingresos (efectivo)', fmt(c.inCash), 'bg-emerald-500/5 border-emerald-500/30 text-emerald-400', c.inOther ? '+ ' + fmt(c.inOther) + ' por transferencia/tarjeta' : '')}
+          {tile('Egresos', '- ' + fmt(c.out), 'bg-red-500/5 border-red-500/30 text-red-400')}
+          {tile('Saldo final', fmt(c.final), 'bg-[#d4af37]/10 border-[#d4af37]/50 text-[#d4af37]')}
+        </div>
+        <div className={CARD + ' space-y-3'}>
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div><h3 className="text-white">Turnos de este día</h3><p className="text-[11px] text-neutral-500 mt-0.5">{dayBks.length} agendados · {dayBks.length - dueBks.length} cobrados/cerrados · {dueBks.length} por cobrar ({fmt(dueBks.reduce((a, x) => a + x.totalPrice, 0))})</p></div>
+            <button type="button" onClick={() => { setAgendaDate(cajaDay); setAgendaAnchor(cajaDay); setActiveTab('historial'); }} className="px-3 py-2 rounded-lg border border-[#d4af37] text-[#d4af37] hover:bg-[#d4af37]/10 text-xs font-semibold">Ver agenda de este día</button>
+          </div>
+          <div className="divide-y divide-neutral-800">
+            {dayBks.map(b => (
+              <div key={b.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                <div className="min-w-0"><p className="text-white truncate">{b.time} · {b.clientName}</p><p className="text-neutral-500 truncate mt-0.5">{b.serviceNames} · {(barbers.find(x => x.id === b.barberId) || {}).name}</p></div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-semibold text-white">{fmt(b.totalPrice)}</span>
+                  {b.status === 'Completado' ? <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Cobrado</span>
+                    : b.status === 'Pendiente' ? <button type="button" onClick={() => { pickBooking(b.id); setTimeout(() => { const f = document.getElementById('form-cobro'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }} className="px-2.5 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Cobrar</button>
+                    : <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-neutral-800 text-neutral-400 border border-neutral-700">{b.status}</span>}
+                </div>
+              </div>
+            ))}
+            {dayBks.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">No hay turnos agendados este día.</p>}
+          </div>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-5 space-y-4">
-            <div className={CARD + ' space-y-2'}>
-              <h3 className="text-white">Cobros del día por método</h3>
-              {[['Efectivo', c.inCash], ['Transferencia', c.inTransfer], ['Tarjeta', c.inCard]].map(([l, v]) => (
-                <div key={l} className="flex justify-between text-sm"><span className="text-neutral-400">{l}</span><span className="text-white font-semibold">{fmt(v)}</span></div>
-              ))}
-              <div className="flex justify-between text-sm pt-2 border-t border-[#2b2822]"><span className="text-neutral-200 font-semibold">Total cobrado</span><span className="text-[#d4af37] font-bold">{fmt(c.totalIn)}</span></div>
-              {c.advOther > 0 && <p className="text-[11px] text-neutral-500">Adelantos pagados por transferencia: {fmt(c.advOther)} (no afectan el efectivo de la caja).</p>}
-            </div>
-            <div className={CARD + ' space-y-3'}>
-              <h3 className="text-white">Arqueo de caja</h3>
-              <div className="flex justify-between text-sm"><span className="text-neutral-400">Efectivo esperado</span><span className="text-white font-semibold">{fmt(c.final)}</span></div>
-              <div><label className={LBL}>Efectivo contado (Gs.)</label><input type="number" inputMode="numeric" value={rec.counted ?? ''} onChange={e => setRec({ counted: e.target.value })} className={INP} /></div>
-              {diff !== null && (
-                <div className={'rounded-xl p-3 text-sm font-semibold border ' + (diff === 0 ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400' : diff > 0 ? 'bg-blue-500/10 border-blue-500/40 text-blue-400' : 'bg-red-500/10 border-red-500/40 text-red-400')}>
-                  {diff === 0 ? 'La caja cuadra' : diff > 0 ? 'Sobrante: ' + fmt(diff) : 'Faltante: ' + fmt(-diff)}
-                </div>
-              )}
-            </div>
+          <div className={CARD + ' lg:col-span-5 space-y-3'}>
+            <h3 className="text-white">Arqueo de caja</h3>
+            <div className="flex justify-between text-sm"><span className="text-neutral-400">Efectivo esperado</span><span className="text-white font-semibold">{fmt(c.final)}</span></div>
+            <div><label className={LBL}>Efectivo contado (Gs.)</label><input type="number" inputMode="numeric" value={rec.counted ?? ''} onChange={e => setRec({ counted: e.target.value })} className={INP} /></div>
+            {diff !== null && (
+              <div className={'rounded-xl p-3 text-sm font-semibold border ' + (diff === 0 ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400' : diff > 0 ? 'bg-blue-500/10 border-blue-500/40 text-blue-400' : 'bg-red-500/10 border-red-500/40 text-red-400')}>
+                {diff === 0 ? 'La caja cuadra' : diff > 0 ? 'Sobrante: ' + fmt(diff) : 'Faltante: ' + fmt(-diff)}
+              </div>
+            )}
           </div>
           <div className={CARD + ' lg:col-span-7'}>
             <h3 className="text-white mb-3">Movimientos del día</h3>
@@ -2302,8 +1918,8 @@ function App() {
           <div className={CARD}><h3 className="text-white mb-3">Producción por barbero</h3><HBars rows={rows.map(r => ({ label: r.b.name, value: r.st.total, text: fmt(r.st.total) }))} /></div>
           <div className={CARD}><h3 className="text-white mb-3">Distribución de la producción</h3><Pie data={rows.map((r, i) => ({ label: r.b.name, value: r.st.total, color: PAL[i % PAL.length] }))} /></div>
           <div className={CARD + ' lg:col-span-2 overflow-x-auto'}>
-            <table className="w-full text-xs"><thead><tr className="text-left text-neutral-500"><th className="py-2 font-medium">Barbero</th><th className="py-2 font-medium">Clientes</th><th className="py-2 font-medium">Servicios</th><th className="py-2 font-medium">Producción</th><th className="py-2 font-medium">Comisión</th><th className="py-2 font-medium">Com. ventas</th><th className="py-2 font-medium">Neto</th></tr></thead>
-              <tbody className="divide-y divide-neutral-800">{rows.map(r => <tr key={r.b.id}><td className="py-2.5 text-white">{r.b.name}</td><td className="py-2.5 text-neutral-300">{r.st.clients}</td><td className="py-2.5 text-neutral-300">{r.st.services}</td><td className="py-2.5 text-white font-semibold">{fmt(r.st.total)}</td><td className="py-2.5 text-neutral-300">{fmt(r.st.share)}</td><td className="py-2.5 text-neutral-300">{fmt(r.st.saleComm)}</td><td className="py-2.5 text-emerald-400 font-semibold">{fmt(r.st.net)}</td></tr>)}</tbody></table>
+            <table className="w-full text-xs"><thead><tr className="text-left text-neutral-500"><th className="py-2 font-medium">Barbero</th><th className="py-2 font-medium">Clientes</th><th className="py-2 font-medium">Servicios</th><th className="py-2 font-medium">Producción</th><th className="py-2 font-medium">Comisión</th><th className="py-2 font-medium">Neto</th></tr></thead>
+              <tbody className="divide-y divide-neutral-800">{rows.map(r => <tr key={r.b.id}><td className="py-2.5 text-white">{r.b.name}</td><td className="py-2.5 text-neutral-300">{r.st.clients}</td><td className="py-2.5 text-neutral-300">{r.st.services}</td><td className="py-2.5 text-white font-semibold">{fmt(r.st.total)}</td><td className="py-2.5 text-neutral-300">{fmt(r.st.share)}</td><td className="py-2.5 text-emerald-400 font-semibold">{fmt(r.st.net)}</td></tr>)}</tbody></table>
           </div>
         </div>
       );
@@ -2331,19 +1947,15 @@ function App() {
     const share = stt.share;
     const baseS = stt.base;
     const consT = cons.reduce((a, x) => a + x.total, 0);
-    const advs = advances.filter(x => x.barberId === barberId && inP(x.date)).sort((x, y) => y.date.localeCompare(x.date));
-    const advT = advs.reduce((a, x) => a + Number(x.amount || 0), 0);
     return (
       <div className="space-y-4">
         {withCards && (
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {role !== 'barbero' && <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">Cobrado en servicios</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(total)}</p><p className="text-[10px] text-neutral-600 mt-1">{pays.length} cobros</p></div>}
             {stt.isRec && <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">Salario base</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(baseS)}</p></div>}
             <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">{role === 'barbero' ? 'Mis ganancias' : 'Mi parte (' + pc + '%)'}</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share)}</p></div>
-            <div className="bg-[#141414] border border-[#2b2822] rounded-xl p-3.5"><p className="text-[11px] text-neutral-500">Comisión por ventas</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(stt.saleComm)}</p><p className="text-[10px] text-neutral-600 mt-1">{stt.saleCount} ventas × {fmt(SALE_COMMISSION)}</p></div>
             <div className="bg-red-500/5 border border-red-500/30 rounded-xl p-3.5"><p className="text-[11px] text-red-400">Mis gastos (consumos)</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">- {fmt(consT)}</p></div>
-            <div className="bg-orange-500/5 border border-orange-500/30 rounded-xl p-3.5"><p className="text-[11px] text-orange-400">Adelantos recibidos</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">- {fmt(advT)}</p><p className="text-[10px] text-neutral-600 mt-1">{advs.length} adelantos</p></div>
-            <div className="bg-emerald-500/5 border border-emerald-500/30 rounded-xl p-3.5"><p className="text-[11px] text-emerald-400">{role === 'barbero' ? 'Me queda por cobrar' : 'Neto a pagar'}</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share + baseS + stt.saleComm - consT - advT)}</p></div>
+            <div className="bg-emerald-500/5 border border-emerald-500/30 rounded-xl p-3.5"><p className="text-[11px] text-emerald-400">Ganancia neta</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(share + baseS - consT)}</p></div>
           </div>
         )}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -2360,13 +1972,6 @@ function App() {
               {cons.map(x => <div key={x.id} className="py-2.5 flex justify-between gap-3 text-xs"><span className="text-neutral-400 truncate">{x.date} · {x.qty} × {x.name}</span><span className="text-red-400 font-semibold shrink-0">- {fmt(x.total)}</span></div>)}
               {cons.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin consumos en este período.</p>}
             </div>
-          </div>
-        </div>
-        <div className={CARD}>
-          <h3 className="text-white mb-3">Adelantos descontados</h3>
-          <div className="divide-y divide-neutral-800">
-            {advs.map(x => <div key={x.id} className="py-2.5 flex justify-between gap-3 text-xs"><span className="text-neutral-400 truncate">{x.date} · {x.note || 'Adelanto'} · {x.method || 'Efectivo'}</span><span className="text-orange-400 font-semibold shrink-0">- {fmt(x.amount)}</span></div>)}
-            {advs.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin adelantos en este período.</p>}
           </div>
         </div>
         {day && (
@@ -2426,22 +2031,12 @@ function App() {
     if (!stylists.some(b => b.id === payForm.barberId)) setPayForm(f => ({ ...f, barberId: (stylists[0] || barbers[0]).id }));
   }, [barbers]);
 
-  useEffect(() => {
-    const light = ES_CLARO && !isAuthed;
-    const bg = light ? '#ffffff' : '#000000';
-    document.documentElement.style.background = bg;
-    document.body.style.background = bg;
-    const m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', bg);
-  }, [isAuthed]);
-
   const ALL_TABS = [
     { id: 'dashboard', label: 'Dashboard', short: 'Inicio', icon: LayoutDashboard },
     { id: 'historial', label: 'Agenda / Reservas', short: 'Agenda', icon: Calendar },
     { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users },
     { id: 'servicios', label: 'Servicios', short: 'Servicios', icon: Scissors },
     { id: 'equipo', label: 'Barberos / Equipo', short: 'Equipo', icon: UserCog },
-    { id: 'adelantos', label: 'Adelantos', short: 'Adelantos', icon: Banknote },
     { id: 'mercaderia', label: 'Ventas', short: 'Ventas', icon: DollarSign },
     { id: 'inventario', label: 'Inventario', short: 'Inventario', icon: Package },
     { id: 'pagos', label: 'Caja', short: 'Caja', icon: Wallet },
@@ -2456,61 +2051,52 @@ function App() {
 
   if (!isAuthed && !authReady) {
     return (
-      <div className={'min-h-screen flex flex-col items-center justify-center gap-4 ' + (ES_CLARO ? 'bg-white' : 'bg-black')}><style>{GLOBAL_CSS}</style>{ES_NAVIDAD && <XmasBackdrop />}{ES_NAVIDAD && <XmasTree className="h-52" uid="c" />}<Logo className="h-24" />{ES_NAVIDAD && <p className="xmas-label xmas-pulse">Felices fiestas</p>}</div>
+      <div className="min-h-screen bg-black flex items-center justify-center"><style>{GLOBAL_CSS}</style><Logo className="h-24" /></div>
     );
   }
   if (!isAuthed && fbUser) {
     return (
-      <div className={'min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center ' + (ES_CLARO ? 'bg-white text-neutral-900' : 'bg-black text-neutral-100')}><style>{GLOBAL_CSS}</style>{ES_NAVIDAD && <XmasBackdrop />}{ES_NAVIDAD && <XmasTree className="h-44" uid="e" />}<Logo className="h-24" /><p className={'text-sm ' + (ES_CLARO ? 'text-neutral-600' : 'text-neutral-400')}>Entrando…</p>{ES_NAVIDAD && <p className="xmas-label xmas-pulse">Felices fiestas</p>}</div>
+      <div className="min-h-screen bg-black text-neutral-100 flex flex-col items-center justify-center gap-4 p-6 text-center"><style>{GLOBAL_CSS}</style><Logo className="h-24" /><p className="text-sm text-neutral-400">Entrando…</p></div>
     );
   }
   if (!isAuthed) {
-    const LT = ES_CLARO; // acceso en claro solo si el fondo navideño es blanco
-    const hv = LT ? 'hover:text-neutral-900' : 'hover:text-white';
-    const lbl = 'block text-xs mb-2 ' + (LT ? 'text-neutral-600' : 'text-neutral-400');
-    const fieldCls = LT
-      ? 'w-full bg-white border border-neutral-300 focus:border-neutral-900 rounded-xl pl-11 pr-4 py-3 text-sm text-neutral-900 placeholder-neutral-400 outline-none transition-all'
-      : 'w-full bg-[#141414] border border-[#2b2822] focus:border-white rounded-xl pl-11 pr-4 py-3 text-sm text-neutral-100 placeholder-neutral-600 outline-none transition-all';
+    const fieldCls = 'w-full bg-[#141414] border border-[#2b2822] focus:border-white rounded-xl pl-11 pr-4 py-3 text-sm text-neutral-100 placeholder-neutral-600 outline-none transition-all';
     return (
-      <div className={'min-h-screen flex flex-col ' + (LT ? 'bg-white text-neutral-900' : 'bg-black text-neutral-100')}>
+      <div className="min-h-screen bg-black text-neutral-100 flex flex-col">
         <style>{GLOBAL_CSS}</style>
-        {ES_NAVIDAD && <XmasBackdrop />}
         <div className="flex-1 grid lg:grid-cols-2">
-          <div className={'hidden lg:flex flex-col justify-between p-12 border-r ' + (LT ? 'border-neutral-200' : 'border-neutral-900')} style={{ background: LT ? '#ffffff' : 'radial-gradient(ellipse at 50% 45%, rgba(212,175,55,0.09), transparent 65%)' }}>
+          <div className="hidden lg:flex flex-col justify-between p-12 border-r border-neutral-900" style={{ background: 'radial-gradient(ellipse at 50% 45%, rgba(212,175,55,0.09), transparent 65%)' }}>
             <p className="text-[11px] uppercase tracking-[0.3em] text-neutral-500">Sistema de gestión</p>
             <div className="flex flex-col items-center text-center">
-              {ES_NAVIDAD && <XmasTree className="h-64 mb-6" uid="d" />}
-              <Logo className={ES_NAVIDAD ? 'h-40' : 'h-56'} />
-              <p className={'mt-4 text-sm tracking-wide ' + (LT ? 'text-neutral-600' : 'text-neutral-400')}>Más que un corte, elevamos tu estilo</p>
-              {ES_NAVIDAD && <p className="xmas-label mt-4">Felices fiestas</p>}
+              <Logo className="h-56" />
+              <p className="mt-4 text-sm text-neutral-400 tracking-wide">Más que un corte, elevamos tu estilo</p>
             </div>
             <p className="text-xs text-neutral-600">Blackmen Barbería · Vallemí</p>
           </div>
 
-          <div className={'flex items-center justify-center p-6 sm:p-10 ' + (ES_NAVIDAD ? 'pt-14 sm:pt-16 lg:pt-10' : '')}>
+          <div className="flex items-center justify-center p-6 sm:p-10">
             <div className="w-full max-w-sm login-in">
-              <div className="lg:hidden flex flex-col items-center mb-8">{ES_NAVIDAD && <XmasTree className="h-44 mb-3" uid="m" />}<Logo className={ES_NAVIDAD ? 'h-24' : 'h-36'} /></div>
-              {ES_NAVIDAD && <p className="xmas-label mb-3 lg:hidden">Felices fiestas</p>}
-              <h1 className={'text-2xl ' + (LT ? 'text-neutral-900' : 'text-white')}>Iniciar sesión</h1>
+              <div className="lg:hidden flex justify-center mb-8"><Logo className="h-36" /></div>
+              <h1 className="text-2xl text-white">Iniciar sesión</h1>
               <p className="text-sm text-neutral-500 mt-1 mb-8">Ingresá tu correo y contraseña para acceder al panel.</p>
 
               <form key={shake} onSubmit={handleLogin} className="space-y-5" style={loginError ? { animation: 'shake .45s' } : undefined}>
                 {legacyMode ? (
                   <div>
-                    <label className={lbl}>Usuario</label>
+                    <label className="block text-xs text-neutral-400 mb-2">Usuario</label>
                     <div className="relative">
                       <User className="w-4 h-4 absolute left-4 top-3.5 text-neutral-500" />
                       <input type="text" autoComplete="username" placeholder="Tu usuario" value={loginUser} onChange={e => setLoginUser(e.target.value)} className={fieldCls} />
                     </div>
                   </div>
                 ) : (loginEmail && !changingEmail) ? (
-                  <div className={'flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ' + (LT ? 'border-neutral-300 bg-white' : 'border-[#2b2822] bg-[#141414]')}>
-                    <div className="min-w-0"><p className="text-[11px] text-neutral-500">Ingresar como</p><p className={'text-sm truncate ' + (LT ? 'text-neutral-900' : 'text-white')}>{loginEmail}</p></div>
-                    <button type="button" onClick={() => setChangingEmail(true)} className={'text-xs hover:underline shrink-0 ' + (LT ? 'text-neutral-900 font-medium' : 'text-[#d4af37]')}>Cambiar</button>
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2b2822] bg-[#141414] px-4 py-3">
+                    <div className="min-w-0"><p className="text-[11px] text-neutral-500">Ingresar como</p><p className="text-sm text-white truncate">{loginEmail}</p></div>
+                    <button type="button" onClick={() => setChangingEmail(true)} className="text-xs text-[#d4af37] hover:underline shrink-0">Cambiar</button>
                   </div>
                 ) : (
                   <div>
-                    <label className={lbl}>Usuario o correo</label>
+                    <label className="block text-xs text-neutral-400 mb-2">Usuario o correo</label>
                     <div className="relative">
                       <User className="w-4 h-4 absolute left-4 top-3.5 text-neutral-500" />
                       <input type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" placeholder="Tu usuario o correo" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} className={fieldCls} />
@@ -2518,26 +2104,26 @@ function App() {
                   </div>
                 )}
                 <div>
-                  <label className={lbl}>Contraseña</label>
+                  <label className="block text-xs text-neutral-400 mb-2">Contraseña</label>
                   <div className="relative">
                     <Lock className="w-4 h-4 absolute left-4 top-3.5 text-neutral-500" />
                     <input type={showPass ? 'text' : 'password'} autoFocus={!legacyMode && !!loginEmail && !changingEmail} autoComplete="current-password" placeholder="Tu contraseña" value={loginPass} onChange={e => setLoginPass(e.target.value)} className={fieldCls + ' pr-11'} />
-                    <button type="button" onClick={() => setShowPass(!showPass)} className={'absolute right-3 top-3 text-neutral-500 ' + hv} aria-label="Mostrar contraseña">
+                    <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-3 text-neutral-500 hover:text-white" aria-label="Mostrar contraseña">
                       <Eye className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
-                {authMsg && <p className={'text-xs rounded-lg px-3 py-2 border ' + (loginError || /no está asignado|Sin conexión|no se pudo/i.test(authMsg) ? (LT ? 'text-red-700 bg-red-50 border-red-200' : 'text-red-400 bg-red-500/10 border-red-500/20') : (LT ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'))}>{authMsg}</p>}
-                {loginError && !authMsg && <p className={'text-xs rounded-lg px-3 py-2 border ' + (LT ? 'text-red-700 bg-red-50 border-red-200' : 'text-red-400 bg-red-500/10 border-red-500/20')}>{legacyMode ? 'Usuario o contraseña incorrectos.' : 'Correo o contraseña incorrectos.'}</p>}
-                <button type="submit" disabled={loginBusy} className={'w-full py-3 rounded-xl disabled:opacity-60 font-semibold text-sm ' + (LT ? 'bg-neutral-900 hover:bg-black text-white' : 'bg-[#d4af37] hover:bg-[#e3c25b] text-black')}>{loginBusy ? 'Ingresando…' : 'Ingresar'}</button>
+                {authMsg && <p className={'text-xs rounded-lg px-3 py-2 border ' + (loginError || /no está asignado|Sin conexión|no se pudo/i.test(authMsg) ? 'text-red-400 bg-red-500/10 border-red-500/20' : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20')}>{authMsg}</p>}
+                {loginError && !authMsg && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{legacyMode ? 'Usuario o contraseña incorrectos.' : 'Correo o contraseña incorrectos.'}</p>}
+                <button type="submit" disabled={loginBusy} className="w-full py-3 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] disabled:opacity-60 text-black font-semibold text-sm">{loginBusy ? 'Ingresando…' : 'Ingresar'}</button>
                 <div className="flex items-center justify-between gap-3 text-[11px]">
-                  {!legacyMode ? <button type="button" onClick={resetPassword} className={(LT ? 'text-neutral-500 ' : 'text-neutral-400 ') + hv}>¿Olvidaste tu contraseña?</button> : <span />}
+                  {!legacyMode ? <button type="button" onClick={resetPassword} className="text-neutral-400 hover:text-white">¿Olvidaste tu contraseña?</button> : <span />}
                   <span />
                 </div>
               </form>
 
               <p className="text-center text-[11px] text-neutral-600 mt-10">Acceso exclusivo del personal</p>
-              <p className={'text-center text-[10px] mt-1 ' + (LT ? 'text-neutral-400' : 'text-neutral-700')}>Versión {APP_VERSION}</p>
+              <p className="text-center text-[10px] text-neutral-700 mt-1">Versión {APP_VERSION}</p>
             </div>
           </div>
         </div>
@@ -2566,6 +2152,7 @@ function App() {
 
             {/* USUARIO */}
             <div className="flex items-center space-x-4 ml-auto">
+              {canVerify && <button type="button" onClick={() => setDayCheckOpen(true)} title="Turnos sin cobrar" aria-label="Turnos sin cobrar" className="relative flex items-center justify-center p-2 rounded-lg border border-[#2b2822] hover:border-[#d4af37] text-neutral-200"><BellIcon className="w-5 h-5" />{unchargedBks.length > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">{unchargedBks.length}</span>}</button>}
               <label className="cursor-pointer" title="Cambiar mi foto de perfil">
                 <Avatar src={(me && me.photo) || ((barbers.find(b => me && b.id === me.barberId) || {}).photo)} name={me ? me.username : ''} size={42} />
                 <input type="file" accept="image/*" className="hidden" onChange={photoInput(img => me && updateUser(me.id, { photo: img }))} />
@@ -2960,12 +2547,14 @@ function App() {
           if (sc && sc.on) for (let m = toMin(sc.open); m < toMin(sc.close); m += Number(slotStep)) slots.push(toHHMM(m));
           const vb = role === 'barbero' ? barbers.filter(x => x.id === myBarberId) : agendaBarber === 'todos' ? stylists : stylists.filter(x => x.id === agendaBarber);
           const minDur = Math.max(5, Math.min(...services.map(x => x.duration || 30)));
-          const dayB = bookings.filter(x => x.date === agendaDate && x.status !== 'Cancelado' && vb.some(v => v.id === x.barberId));
+          const dayB = bookings.filter(x => x.date === agendaDate && x.status !== 'Cancelado' && (role === 'barbero' ? x.barberId === myBarberId : (agendaBarber === 'todos' || x.barberId === agendaBarber)));
           const sum = (arr) => arr.reduce((acc, x) => acc + x.totalPrice, 0);
           const paidD = dayB.filter(x => x.status === 'Completado');
           const dueD = dayB.filter(x => x.status === 'Pendiente');
           const canHistory = role === 'tecnico' || role === 'admin' || role === 'recepcion';
-          const days = Array.from({ length: 21 }, (_, i) => addDays(canHistory ? agendaAnchor : TODAY_STR, i - 3));
+          const canBrowse = canHistory || role === 'caja';
+          const isPast = agendaDate < TODAY_STR;
+          const days = Array.from({ length: 21 }, (_, i) => addDays(canBrowse ? agendaAnchor : TODAY_STR, i - 3));
           const goDate = (d) => { setAgendaDate(d); setAgendaAnchor(d); };
           const shiftMonth = (n) => { const dt = new Date(agendaDate + 'T12:00:00'); dt.setDate(1); dt.setMonth(dt.getMonth() + n); const last = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); dt.setDate(Math.min(new Date(agendaDate + 'T12:00:00').getDate(), last)); goDate(dt.toISOString().split('T')[0]); };
           const offB = bookings.filter(x => x.date === agendaDate && (x.status === 'Cancelado' || x.status === 'Ausente') && (role === 'barbero' ? x.barberId === myBarberId : true));
@@ -2984,19 +2573,14 @@ function App() {
             const gap = Math.min(closeM, ...nexts) - lastEnd;
             return { type: starts.length ? 'start' : 'busy', list: starts, freeFrom: (lastEnd < s1 && gap >= minDur) ? toHHMM(lastEnd) : null };
           };
-          // Los turnos cancelados quedan visibles en su horario (los ausentes ya aparecen en la grilla); además siguen en el listado de abajo
-          const ghostsFor = (barberId, time) => {
-            const s0 = toMin(time), s1 = s0 + Number(slotStep);
-            return bookings.filter(x => x.date === agendaDate && x.status === 'Cancelado' && x.barberId === barberId && toMin(x.time) >= s0 && toMin(x.time) < s1);
-          };
           const moreBtn = (c, br) => (c.freeFrom && role !== 'barbero') ? (
             <button type="button" onClick={() => openBooking(agendaDate, c.freeFrom, br.id)} className="w-full py-1.5 rounded-lg border border-dashed border-neutral-800 hover:border-white text-[11px] text-neutral-500 hover:text-white">+ Libre desde {c.freeFrom}</button>
           ) : null;
           const card = (b) => {
             const paid = b.status === 'Completado';
             const due = b.status === 'Pendiente';
-            const tone = paid ? 'border-l-emerald-500 bg-emerald-500/5' : due ? 'border-l-red-500 bg-red-500/5' : 'border-l-neutral-700 bg-[#141414] opacity-75';
-            const pill = paid ? ['Cobrado', 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'] : due ? ['Por cobrar', 'bg-red-500/15 text-red-400 border-red-500/30'] : [b.status, 'bg-neutral-800 text-neutral-400 border-neutral-700'];
+            const tone = paid ? 'border-l-emerald-500 bg-emerald-500/5' : due ? 'border-l-red-500 bg-red-500/5' : 'border-l-neutral-700 bg-[#141414]';
+            const pill = paid ? ['Cobrado', 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'] : due ? (b.attended ? ['Atendido · por cobrar', 'bg-amber-500/15 text-amber-300 border-amber-500/30'] : ['Por cobrar', 'bg-red-500/15 text-red-400 border-red-500/30']) : [b.status, 'bg-neutral-800 text-neutral-400 border-neutral-700'];
             return (
               <div key={b.id} className={`rounded-xl border border-[#2b2822] border-l-4 p-2.5 ${tone}`}>
                 <div className="flex items-start justify-between gap-2">
@@ -3011,11 +2595,9 @@ function App() {
                   <div className="flex items-center gap-1">
                     <button onClick={() => openWhatsAppModalForBooking(b)} title="WhatsApp" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-300 hover:text-white"><MessageSquare className="w-3.5 h-3.5" /></button>
                     {due && canPay && <button onClick={() => { pickBooking(b.id); setActiveTab('pagos'); }} className="px-2.5 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Cobrar</button>}
-                    {((due && role !== 'barbero') || role === 'tecnico') && <button onClick={() => openEditBooking(b)} title="Editar turno" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-300 hover:text-white"><Pencil className="w-3.5 h-3.5" /></button>}
-                    {(b.status === 'Cancelado' || b.status === 'Ausente') && role !== 'barbero' && <button onClick={() => handleUpdateBookingStatus(b.id, 'Pendiente')} title="Volver a dejarlo por cobrar" className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-300 hover:text-white">Reactivar</button>}
-                    {role === 'tecnico' && (b.status === 'Cancelado' || b.status === 'Ausente') && <button onClick={() => setForcePay({ id: b.id, method: 'Efectivo', amount: String(b.totalPrice) })} title="Marcar como asistido y cobrado" className="px-2 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Asistió y cobró</button>}
-                    {due && role !== 'barbero' && <button onClick={() => { if (confirm('¿Confirmás que ' + b.clientName + ' no asistió (ausente)?')) handleUpdateBookingStatus(b.id, 'Ausente'); }} className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-400 hover:text-amber-400">Ausente</button>}
-                    {due && role !== 'barbero' && <button onClick={() => handleUpdateBookingStatus(b.id, 'Cancelado')} className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-400 hover:text-red-400">Cancelar</button>}
+                    {due && <button onClick={() => markAttended(b.id, !b.attended)} title={b.attended ? 'Quitar la marca de atendido' : 'Marcar como atendido (sin cobrar todavía)'} className={`px-2 py-1.5 rounded-lg border text-[11px] ${b.attended ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300' : 'border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10'}`}>{b.attended ? '✓ Atendido' : 'Atendido'}</button>}
+                    {due && role !== 'barbero' && <button onClick={() => setTurnAsk(b)} className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-400 hover:text-red-400">No atendido</button>}
+                    {canHistory && b.date <= TODAY_STR && <button type="button" onClick={() => openFix(b)} className="px-2 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-200 hover:border-[#d4af37]">Editar</button>}
                     {canHistory && <button onClick={() => deleteBooking(b)} title="Eliminar turno" className="p-1.5 rounded-lg bg-neutral-900 border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>}
                   </div>
                 </div>
@@ -3027,12 +2609,13 @@ function App() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-white">Agenda y turnos</h2>
-                  <p className="text-xs text-neutral-500 mt-0.5">{role === 'barbero' ? 'Estos son los turnos que te asignó el administrador.' : 'Tocá una hora libre para agendar, o usá Nuevo turno para elegir la hora a mano. Verde: cobrado. Rojo: pendiente de cobro. Gris: cancelado o ausente (se mantiene en su horario).'}</p>
+                  <p className="text-xs text-neutral-500 mt-0.5">{role === 'barbero' ? 'Estos son los turnos que te asignó el administrador.' : 'Tocá una hora libre para agendar, o usá Nuevo turno para elegir la hora a mano. Verde: cobrado. Rojo: pendiente de cobro.'}</p>
                 </div>
-                {role !== 'barbero' && <button type="button" onClick={() => openBooking(agendaDate, slots[0] || '09:00', role === 'barbero' ? myBarberId : (agendaBarber !== 'todos' ? agendaBarber : (stylists[0] && stylists[0].id)))} className="shrink-0 px-4 py-2 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-xs font-semibold">+ Nuevo turno</button>}
+                {isPast && canHistory && <button type="button" onClick={() => openFix(null)} className="shrink-0 px-4 py-2 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-xs font-semibold">+ Cargar servicio</button>}
+                {role !== 'barbero' && !(isPast && canHistory) && <button type="button" onClick={() => openBooking(agendaDate, slots[0] || '09:00', role === 'barbero' ? myBarberId : (agendaBarber !== 'todos' ? agendaBarber : (stylists[0] && stylists[0].id)))} className="shrink-0 px-4 py-2 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-xs font-semibold">+ Nuevo turno</button>}
               </div>
 
-              {canHistory && (
+              {canBrowse && (
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => shiftMonth(-1)} className="px-3 py-2 rounded-lg border border-[#2b2822] text-xs text-neutral-300 hover:text-white hover:border-[#d4af37]">‹ Mes anterior</button>
                   <input type="date" value={agendaDate} onChange={e => e.target.value && goDate(e.target.value)} className="bg-[#141414] border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 outline-none" />
@@ -3048,7 +2631,7 @@ function App() {
                   const open = schedule[dt.getDay()] && schedule[dt.getDay()].on;
                   const on = d === agendaDate;
                   return (
-                    <button key={d} onClick={() => canHistory ? goDate(d) : setAgendaDate(d)}
+                    <button key={d} onClick={() => canBrowse ? goDate(d) : setAgendaDate(d)}
                       className={`shrink-0 w-14 py-2 rounded-xl border text-center ${on ? 'bg-[#d4af37] text-black border-[#d4af37]' : open ? 'border-[#2b2822] text-neutral-300 hover:border-neutral-600' : 'border-neutral-900 text-neutral-700'}`}>
                       <p className="text-[10px] uppercase">{dt.toLocaleDateString('es-PY', { weekday: 'short' }).replace('.', '')}</p>
                       <p className="text-base font-bold leading-tight">{dt.getDate()}</p>
@@ -3081,6 +2664,10 @@ function App() {
                 </div>}
               </div>
 
+              {canPay && role !== 'barbero' && (
+                <button type="button" onClick={() => { setCajaDay(agendaDate); setActiveTab('pagos'); }} className="px-3 py-2 rounded-lg border border-[#d4af37] text-[#d4af37] hover:bg-[#d4af37]/10 text-xs font-semibold">Ver la caja de este día →</button>
+              )}
+
               {canHistory && offB.length > 0 && (
                 <div className={CARD + ' space-y-2'}>
                   <h3 className="text-white text-sm">Cancelados y ausentes de este día</h3>
@@ -3091,17 +2678,28 @@ function App() {
                           <p className="text-xs text-white truncate">{b.time} · {b.clientName} <span className="text-neutral-500">· {b.status}</span></p>
                           <p className="text-[11px] text-neutral-500 truncate">{b.serviceNames} · {(barbers.find(x => x.id === b.barberId) || {}).name}</p>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {role === 'tecnico' && <button onClick={() => setForcePay({ id: b.id, method: 'Efectivo', amount: String(b.totalPrice) })} className="px-2 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Asistió y cobró</button>}
-                          <button onClick={() => deleteBooking(b)} title="Eliminar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0"><button onClick={() => restoreAttended(b.id)} title="Devolver el turno a la agenda como atendido, para cobrarlo" className="px-2 py-1.5 rounded-lg border border-emerald-500/40 text-[11px] text-emerald-400 hover:bg-emerald-500/10">Fue atendido</button><button onClick={() => deleteBooking(b)} title="Eliminar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button></div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {slots.length === 0 ? (
+              {(isPast || (slots.length === 0 && dayB.length > 0)) ? (
+                <div className="space-y-4">
+                  <h3 className="text-white text-sm">Clientes agendados · {new Date(agendaDate + 'T12:00:00').toLocaleDateString('es-PY', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
+                  {dayB.length === 0 && <div className={CARD + ' text-center text-sm text-neutral-500'}>No hubo turnos agendados este día.</div>}
+                  {[...new Set(dayB.map(x => x.barberId))].map(bid => {
+                    const lst = dayB.filter(x => x.barberId === bid).sort((x, y) => x.time.localeCompare(y.time));
+                    return (
+                      <div key={bid} className="space-y-2">
+                        <p className="text-xs font-semibold text-neutral-400">{(barbers.find(x => x.id === bid) || {}).name || 'Sin barbero'} · {lst.length} {lst.length === 1 ? 'turno' : 'turnos'}</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">{lst.map(card)}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : slots.length === 0 ? (
                 <div className={CARD + ' text-center text-sm text-neutral-500'}>La barbería no atiende este día.</div>
               ) : (
                 <div className="space-y-2">
@@ -3113,8 +2711,6 @@ function App() {
                       <div className="w-14 shrink-0 pt-3 text-sm font-semibold text-neutral-300">{time}</div>
                       <div className="slot-cells flex-1 min-w-0" style={{ '--cols': vb.length }}>
                         {vb.map(br => {
-                          const g = ghostsFor(br.id, time);
-                          const inner = (() => {
                           const c = cellFor(br.id, time);
                           if (c.type === 'start') return <div key={br.id} className="space-y-2">{c.list.map(card)}{moreBtn(c, br)}</div>;
                           if (c.type === 'busy') return <div key={br.id} className="space-y-2"><div className="min-h-[56px] rounded-xl bg-neutral-900/50 border border-neutral-900 flex items-center justify-center text-[11px] text-neutral-600">Ocupado · {br.name}</div>{moreBtn(c, br)}</div>;
@@ -3126,8 +2722,6 @@ function App() {
                               <PlusCircle className="w-3.5 h-3.5" /> Libre <span className="md:hidden text-neutral-600">· {br.name}</span>
                             </button>
                           );
-                          })();
-                          return g.length ? <div key={br.id} className="space-y-2">{g.map(card)}{inner}</div> : inner;
                         })}
                       </div>
                     </div>
@@ -3222,7 +2816,7 @@ function App() {
           {renderCaja()}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5">
-              <form onSubmit={savePayment} className={CARD + ' space-y-4'}>
+              <form id="form-cobro" onSubmit={savePayment} className={CARD + ' space-y-4'}>
                 <div className="flex items-center justify-between">
                   <h2 className="text-white">{editingPayId ? 'Modificar pago' : 'Registrar pago'}</h2>
                   {editingPayId && <button type="button" onClick={cancelEdit} className="text-xs text-neutral-400 hover:text-white">Cancelar edición</button>}
@@ -3245,59 +2839,13 @@ function App() {
                   <div><label className={LBL}>Método</label>
                     <select value={payForm.method} onChange={e => setPayForm({ ...payForm, method: e.target.value })} className={INP}>
                       {METHODS.map(m => <option key={m}>{m}</option>)}
-                      {!editingPayId && <option value="Mixto">Mixto (efectivo + transferencia)</option>}
                     </select></div>
                 </div>
-                {(() => {
-                  const mm = !editingPayId ? payMismatch(payForm) : null;
-                  return mm ? (
-                    <div className="rounded-xl border border-red-500 bg-red-500/15 px-3 py-2.5 text-xs text-red-300 font-semibold animate-pulse">
-                      Atención: {mm.client} está agendado con {mm.assigned}, pero estás registrando el cobro con {mm.chosen}.
-                    </div>
-                  ) : null;
-                })()}
                 <div className="grid grid-cols-2 gap-3">
-                  <div><label className={LBL}>Monto total (Gs.)</label><input type="number" inputMode="numeric" value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} className={INP} /></div>
+                  <div><label className={LBL}>Monto (Gs.)</label><input type="number" inputMode="numeric" value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} className={INP} /></div>
                   <div><label className={LBL}>Fecha</label><input type="date" value={payForm.date} onChange={e => setPayForm({ ...payForm, date: e.target.value })} className={INP} /></div>
                 </div>
-                {payForm.method === 'Mixto' && !editingPayId && (() => {
-                  const tot = Number(payForm.amount) || 0, cash = Number(payForm.cashPart) || 0, rest = tot - cash;
-                  return (
-                    <div className="rounded-xl border border-[#2b2822] bg-black/30 p-3 space-y-3">
-                      <div><label className={LBL}>Pagó en efectivo (Gs.)</label><input type="number" inputMode="numeric" min="0" value={payForm.cashPart} onChange={e => setPayForm({ ...payForm, cashPart: e.target.value })} placeholder="Ej: 30000" className={INP} /></div>
-                      <div className="flex justify-between gap-3 text-xs"><span className="text-neutral-400">Resto por transferencia</span><span className={rest > 0 && cash > 0 ? 'text-blue-400 font-semibold' : 'text-neutral-500'}>{tot > 0 && cash > 0 ? (rest > 0 ? fmt(rest) : 'El efectivo cubre todo: usá Efectivo') : '—'}</span></div>
-                    </div>
-                  );
-                })()}
-                <div className="relative">
-                  <label className={LBL}>Concepto · servicios</label>
-                  <button type="button" onClick={() => setPayConceptOpen(o => !o)} className={INP + ' flex items-center justify-between gap-2 text-left'}>
-                    <span className={'truncate ' + ((payForm.serviceIds || []).length ? 'text-white' : 'text-neutral-500')}>{(payForm.serviceIds || []).length ? (payForm.serviceIds || []).map(id => (services.find(sv => sv.id === id) || {}).name).filter(Boolean).join(', ') : 'Tocá para elegir servicios'}</span>
-                    <ChevronDown className={'w-4 h-4 shrink-0 text-neutral-400 transition-transform ' + (payConceptOpen ? 'rotate-180' : '')} />
-                  </button>
-                  {payConceptOpen && (
-                    <div className="mt-2 rounded-xl border border-[#2b2822] bg-black/40 overflow-hidden">
-                      <div className="max-h-52 overflow-y-auto overscroll-contain divide-y divide-neutral-800">
-                        {services.filter(sv => !sv.suspended || (payForm.serviceIds || []).includes(sv.id)).map(sv => {
-                          const on = (payForm.serviceIds || []).includes(sv.id);
-                          return (
-                            <button key={sv.id} type="button" onClick={() => togglePayService(sv.id)} className={'w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left text-xs ' + (on ? 'bg-[#d4af37]/15 text-white' : 'text-neutral-300 hover:bg-white/5')}>
-                              <span className="flex items-center gap-2 min-w-0">
-                                <span className={'w-4 h-4 shrink-0 rounded border flex items-center justify-center text-[10px] ' + (on ? 'bg-[#d4af37] border-[#d4af37] text-black font-bold' : 'border-neutral-600')}>{on ? '✓' : ''}</span>
-                                <span className="truncate">{sv.name}</span>
-                              </span>
-                              <span className="shrink-0 text-neutral-400">{fmt(sv.price)}</span>
-                            </button>
-                          );
-                        })}
-                        {services.length === 0 && <p className="text-[11px] text-neutral-500 p-3">Todavía no hay servicios cargados.</p>}
-                      </div>
-                      <button type="button" onClick={() => setPayConceptOpen(false)} className="w-full py-2 text-xs font-semibold text-black bg-[#d4af37] hover:bg-[#e3c25b]">Listo</button>
-                    </div>
-                  )}
-                </div>
-                <div><label className={LBL}>Observación (opcional)</label><input value={payForm.note || ''} onChange={e => setPayForm({ ...payForm, note: e.target.value })} placeholder="Ej: pagó 30.000 en efectivo y el resto por transferencia" className={INP} /></div>
-                <div><label className={LBL}>Otro concepto (opcional)</label><input value={payForm.extra || ''} onChange={e => setPayForm({ ...payForm, extra: e.target.value })} placeholder="Ej: propina, producto, detalle…" className={INP} /></div>
+                <div><label className={LBL}>Concepto</label><input value={payForm.concept} onChange={e => setPayForm({ ...payForm, concept: e.target.value })} className={INP} /></div>
                 <div>
                   <label className={LBL}>Comprobante de pago (imagen, opcional)</label>
                   {payForm.receipt ? (
@@ -3317,17 +2865,15 @@ function App() {
             </div>
             <div className="lg:col-span-7">
               <div className={CARD}>
-                <div className="flex items-center justify-between gap-3 mb-4">
-                  <h2 className="text-white">{(role === 'tecnico' ? payListDay : TODAY_STR) === TODAY_STR ? 'Últimos pagos del día' : 'Pagos del ' + payListDay.split('-').reverse().join('/')}</h2>
-                  {role === 'tecnico' && <input type="date" value={payListDay} onChange={e => e.target.value && setPayListDay(e.target.value)} className="bg-[#141414] border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 outline-none" />}
-                </div>
+                <h2 className="text-white mb-1">Pagos del {cajaDay === TODAY_STR ? 'día de hoy' : new Date(cajaDay + 'T12:00:00').toLocaleDateString('es-PY', { day: 'numeric', month: 'long' })}</h2>
+                <p className="text-[11px] text-neutral-500 mb-4">Al pasar a la fecha siguiente la lista arranca vacía; cambiá el día arriba (‹ ›) para ver los anteriores.</p>
+                {payments.filter(x => x.date === cajaDay).length === 0 && <p className="text-xs text-neutral-500 py-6 text-center">Sin pagos registrados este día.</p>}
                 <div className="divide-y divide-neutral-800">
-                  {payments.filter(x => x.date === (role === 'tecnico' ? payListDay : TODAY_STR)).map(pm => (
+                  {payments.filter(x => x.date === cajaDay).map(pm => (
                     <div key={pm.id} className={`py-3 flex items-center justify-between gap-3 ${pm.voided ? 'opacity-50' : ''}`}>
                       <div className="min-w-0">
                         <p className={`text-sm text-white truncate ${pm.voided ? 'line-through' : ''}`}>{pm.clientName}</p>
-                        <p className="text-xs text-neutral-500 truncate">{pm.voided && <span className="text-red-400 font-semibold">ANULADO · </span>}{pm.concept || 'Sin concepto'} · {barbers.find(b => b.id === pm.barberId)?.name} · {pm.method} · {pm.date}{pm.splitId ? ' · pago mixto' : ''}</p>
-                        {pm.note && <p className="text-[11px] text-neutral-500 truncate">Obs.: {pm.note}</p>}
+                        <p className="text-xs text-neutral-500 truncate">{pm.voided && <span className="text-red-400 font-semibold">ANULADO · </span>}{pm.concept || 'Sin concepto'} · {barbers.find(b => b.id === pm.barberId)?.name} · {pm.method} · {pm.date}</p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {pm.receipt && <img src={pm.receipt} alt="Comprobante" onClick={() => setReceiptView(pm.receipt)} className="w-9 h-9 rounded-md object-cover border border-[#2b2822] cursor-pointer" />}
@@ -3339,7 +2885,7 @@ function App() {
                       </div>
                     </div>
                   ))}
-                  {payments.filter(x => x.date === (role === 'tecnico' ? payListDay : TODAY_STR)).length === 0 && <p className="text-sm text-neutral-500 py-6 text-center">Sin pagos registrados en este día.</p>}
+                  {payments.length === 0 && <p className="text-sm text-neutral-500 py-6 text-center">Sin pagos registrados.</p>}
                 </div>
               </div>
             </div>
@@ -3857,108 +3403,11 @@ function App() {
           );
         })()}
 
-        {/* ===== ADELANTOS (vinculado al equipo) ===== */}
-        {activeTab === 'adelantos' && (() => {
-          const bName = (id) => (barbers.find(x => x.id === id) || {}).name || '—';
-          const inP = (d) => statsDay ? d === statsDay : inRange(d, statsPeriod);
-          const cards = barbers.map(b => ({ b, st: barberStats(b.id, statsPeriod, statsDay) }));
-          const list = advances.filter(x => inP(x.date)).sort((x, y) => ((y.date || '') + (y.time || '')).localeCompare((x.date || '') + (x.time || '')));
-          const consList = sales.filter(x => x.type === 'consumo' && inP(x.date)).sort((x, y) => (y.date || '').localeCompare(x.date || ''));
-          const totAdv = list.reduce((a, x) => a + Number(x.amount || 0), 0);
-          const totCons = consList.reduce((a, x) => a + Number(x.total || 0), 0);
-          const selId = advForm.barberId || (barbers[0] && barbers[0].id) || '';
-          const sel = cards.find(c => c.b.id === selId);
-          return (
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                  <h2 className="text-white">Adelantos del equipo</h2>
-                  <p className="text-xs text-neutral-500 mt-0.5">Registrá lo que se le adelanta a cada miembro. Se descuenta de su neto junto con sus consumos.</p>
-                </div>
-                <div className="inline-flex max-w-full overflow-x-auto no-scrollbar self-start sm:self-auto p-0.5 rounded-lg bg-[#141414] border border-[#2b2822]">
-                  {[['hoy', 'Hoy'], ['semana', 'Semana'], ['quincena', 'Quincena'], ['mes', 'Mes'], ['ano', 'Año']].map(([k, l]) => (
-                    <button key={k} onClick={() => { setStatsPeriod(k); setStatsDay(''); }} className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${!statsDay && statsPeriod === k ? 'bg-[#d4af37] text-black' : 'text-neutral-400 hover:text-white'}`}>{l}</button>
-                  ))}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
-                <span>Ver un solo día:</span>
-                <input type="date" value={statsDay} onChange={e => setStatsDay(e.target.value)} className="bg-[#141414] border border-[#2b2822] rounded-lg px-2.5 py-1 text-[11px] text-neutral-200 outline-none focus:border-[#d4af37]" />
-                {statsDay && <button type="button" onClick={() => setStatsDay('')} className="text-[11px] text-neutral-400 hover:text-white">Quitar día</button>}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-orange-500/5 border border-orange-500/30 rounded-xl p-3.5"><p className="text-[11px] text-orange-400">Adelantos del período</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(totAdv)}</p><p className="text-[10px] text-neutral-600 mt-1">{list.length} adelantos</p></div>
-                <div className="bg-red-500/5 border border-red-500/30 rounded-xl p-3.5"><p className="text-[11px] text-red-400">Consumos del período</p><p className="text-base sm:text-xl font-bold text-white mt-1 break-words">{fmt(totCons)}</p><p className="text-[10px] text-neutral-600 mt-1">{consList.length} consumos</p></div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                {cards.map(({ b, st }) => (
-                  <button key={b.id} type="button" onClick={() => setAdvForm({ ...advForm, barberId: b.id })} className={'text-left rounded-2xl p-4 space-y-3 border bg-[#141414] transition-all ' + (b.id === selId ? 'border-[#d4af37]' : 'border-[#2b2822] hover:border-[#d4af37]/60')}>
-                    <div className="flex items-center gap-3">
-                      <Avatar src={b.photo} name={b.name} size={40} />
-                      <div className="min-w-0"><p className="text-sm font-semibold text-white truncate">{b.name}</p><p className="text-[11px] text-neutral-500">{b.kind === 'recepcion' ? 'Recepción' : 'Barbero'}</p></div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-center">
-                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-white truncate">{fmt(st.share + st.base + st.saleComm)}</p><p className="text-[10px] text-neutral-500">Ganado</p></div>
-                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-red-400 truncate">- {fmt(st.cons)}</p><p className="text-[10px] text-neutral-500">Consumos</p></div>
-                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-orange-400 truncate">- {fmt(st.adv)}</p><p className="text-[10px] text-neutral-500">Adelantos</p></div>
-                      <div className="rounded-lg bg-black border border-[#2b2822] py-2 px-1"><p className="text-xs font-bold text-emerald-400 truncate">{fmt(st.net)}</p><p className="text-[10px] text-neutral-500">A pagar</p></div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-5">
-                  <form onSubmit={addAdvance} className={CARD + ' space-y-4'}>
-                    <h2 className="text-white">Dar un adelanto</h2>
-                    <div><label className={LBL}>Miembro del equipo</label>
-                      <select value={selId} onChange={e => setAdvForm({ ...advForm, barberId: e.target.value })} className={INP}>{barbers.map(x => <option key={x.id} value={x.id}>{x.name}{x.kind === 'recepcion' ? ' (Recepción)' : ''}</option>)}</select>
-                      {sel && <p className="text-[11px] text-neutral-500 mt-1.5">Disponible en el período: <span className="text-emerald-400 font-semibold">{fmt(Math.max(0, sel.st.net))}</span> · Consumos: <span className="text-red-400">{fmt(sel.st.cons)}</span></p>}
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div><label className={LBL}>Monto (Gs.)</label><input type="number" min="0" inputMode="numeric" value={advForm.amount} onChange={e => setAdvForm({ ...advForm, amount: e.target.value })} className={INP} /></div>
-                      <div><label className={LBL}>Entregado por</label>
-                        <select value={advForm.method} onChange={e => setAdvForm({ ...advForm, method: e.target.value })} className={INP}><option>Efectivo</option><option>Transferencia</option></select></div>
-                    </div>
-                    <div><label className={LBL}>Fecha</label><input type="date" value={advForm.date} onChange={e => setAdvForm({ ...advForm, date: e.target.value })} className={INP} /></div>
-                    <div><label className={LBL}>Nota (opcional)</label><input value={advForm.note} onChange={e => setAdvForm({ ...advForm, note: e.target.value })} placeholder="Ej.: adelanto de quincena" className={INP} /></div>
-                    <button type="submit" className="w-full py-3 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black font-semibold text-sm">Registrar adelanto</button>
-                    <p className="text-[11px] text-neutral-500">Si se entrega en efectivo, también sale de la Caja del día.</p>
-                  </form>
-                </div>
-                <div className="lg:col-span-7 space-y-4">
-                  <div className={CARD}>
-                    <h3 className="text-white mb-3">Adelantos registrados</h3>
-                    <div className="divide-y divide-neutral-800">
-                      {list.map(x => (
-                        <div key={x.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                          <div className="min-w-0"><p className="text-white truncate">{bName(x.barberId)}</p><p className="text-neutral-500 truncate mt-0.5">{x.date}{x.time ? ' ' + x.time : ''} · {x.note || 'Adelanto'} · {x.method || 'Efectivo'}</p></div>
-                          <div className="flex items-center gap-2 shrink-0"><span className="text-orange-400 font-semibold">- {fmt(x.amount)}</span><button type="button" onClick={() => delAdvance(x)} title="Eliminar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button></div>
-                        </div>
-                      ))}
-                      {list.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin adelantos en este período.</p>}
-                    </div>
-                  </div>
-                  <div className={CARD}>
-                    <h3 className="text-white mb-3">Consumos del equipo</h3>
-                    <div className="divide-y divide-neutral-800">
-                      {consList.map(x => <div key={x.id} className="py-2.5 flex justify-between gap-3 text-xs"><span className="text-neutral-400 truncate">{x.date} · {bName(x.barberId)} · {x.qty} × {x.name}</span><span className="text-red-400 font-semibold shrink-0">- {fmt(x.total)}</span></div>)}
-                      {consList.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin consumos en este período.</p>}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
         {/* ===== MERCADERÍA ===== */}
         {(activeTab === 'mercaderia' || activeTab === 'inventario') && (() => {
           const canEdit = role === 'tecnico' || role === 'admin' || role === 'recepcion';
           const list = products.filter(x => merCat === 'todas' || prodCat(x) === merCat);
-          const recent = [...sales].sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || ''))).slice(0, 15);
+          const recent = sales.filter(x => x.date === salesDay).sort((x, y) => (y.time || '').localeCompare(x.time || '')).slice(0, 200);
           const bName = (id) => (barbers.find(x => x.id === id) || {}).name || '';
           const upd = (id, patch) => setProducts(products.map(q => q.id === id ? { ...q, ...patch } : q));
           return (
@@ -3970,7 +3419,7 @@ function App() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className={activeTab === 'mercaderia' ? 'lg:col-span-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : 'hidden'}>
                   <div className="lg:col-span-12">{(() => {
-                    const hoy = sales.filter(x => x.type === 'venta' && x.date === TODAY_STR);
+                    const hoy = sales.filter(x => x.type === 'venta' && x.date === salesDay);
                     const isBev = (x) => ((products.find(q => q.id === x.productId) || {}).category) === 'Bebidas';
                     const tot = hoy.reduce((a, x) => a + x.total, 0), bev = hoy.filter(isBev).reduce((a, x) => a + x.total, 0);
                     return (
@@ -3999,35 +3448,31 @@ function App() {
                       {saleForm.type === 'venta' && (
                         <div><label className={LBL}>Vendido por (opcional)</label><select value={saleForm.soldBy || ''} onChange={e => setSaleForm({ ...saleForm, soldBy: e.target.value })} className={INP}><option value="">Sin asignar</option>{barbers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
                       )}
-                      {saleForm.type === 'venta' && (
-                        <div><label className={LBL}>Cliente (a quién se vendió)</label>
-                          <input list="sale-clients" value={saleForm.clientName || ''} onChange={e => setSaleForm({ ...saleForm, clientName: e.target.value })} placeholder="Elegí un cliente o escribí el nombre" autoComplete="off" className={INP} />
-                          <datalist id="sale-clients">{clients.map(c => <option key={c.id} value={`${c.name} ${c.lastname || ''}`.trim()} />)}</datalist>
-                        </div>
-                      )}
-                      {saleForm.type === 'venta' && (
-                        <div><label className={LBL}>Método de pago</label><select value={saleForm.method || 'Efectivo'} onChange={e => setSaleForm({ ...saleForm, method: e.target.value })} className={INP}>{METHODS.map(m => <option key={m}>{m}</option>)}</select></div>
-                      )}
                       <div><label className={LBL}>Fecha</label><input type="date" value={saleForm.date} onChange={e => setSaleForm({ ...saleForm, date: e.target.value })} className={INP} /></div>
                       <button type="submit" className="w-full py-3 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black font-semibold text-sm">Registrar</button>
                     </form></div>
                   <div className="lg:col-span-7"><div className={CARD}>
-                    <h3 className="text-white mb-3">Últimas ventas</h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <h3 className="text-white">Ventas {salesDay === TODAY_STR ? 'de hoy' : 'del ' + new Date(salesDay + 'T12:00:00').toLocaleDateString('es-PY', { day: 'numeric', month: 'long' })}</h3>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => setSalesDay(addDays(salesDay, -1))} className="px-2.5 py-1.5 rounded-lg border border-[#2b2822] text-neutral-300 hover:text-white text-sm">‹</button>
+                        <input type="date" value={salesDay} onChange={e => e.target.value && setSalesDay(e.target.value)} className="bg-[#141414] border border-[#2b2822] rounded-lg px-2 py-1.5 text-xs text-neutral-200" />
+                        <button type="button" onClick={() => setSalesDay(addDays(salesDay, 1))} className="px-2.5 py-1.5 rounded-lg border border-[#2b2822] text-neutral-300 hover:text-white text-sm">›</button>
+                        {salesDay !== TODAY_STR && <button type="button" onClick={() => setSalesDay(TODAY_STR)} className="px-2.5 py-1.5 rounded-lg bg-[#d4af37] text-black text-xs font-semibold">Hoy</button>}
+                      </div>
+                    </div>
+                    {recent.length === 0 && <p className="text-xs text-neutral-500 py-4 text-center">Sin ventas registradas este día.</p>}
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
-                        <thead><tr className="text-left text-neutral-500"><th className="py-2 pr-3 font-medium">Hora</th><th className="py-2 pr-3 font-medium">Producto</th><th className="py-2 pr-3 font-medium">Cant.</th><th className="py-2 pr-3 font-medium">Total</th><th className="py-2 pr-3 font-medium">Vendedor</th><th className="py-2 font-medium text-right">Acciones</th></tr></thead>
+                        <thead><tr className="text-left text-neutral-500"><th className="py-2 pr-3 font-medium">Hora</th><th className="py-2 pr-3 font-medium">Producto</th><th className="py-2 pr-3 font-medium">Cant.</th><th className="py-2 pr-3 font-medium">Total</th><th className="py-2 font-medium">Vendedor</th></tr></thead>
                         <tbody className="divide-y divide-neutral-800">
                           {recent.map(x => (
                             <tr key={x.id}>
                               <td className="py-2.5 pr-3 text-neutral-400 whitespace-nowrap">{x.time || '—'}{x.date !== TODAY_STR ? ' · ' + x.date.slice(5).split('-').reverse().join('/') : ''}</td>
-                              <td className="py-2.5 pr-3 text-white">{x.name}{x.type === 'venta' && x.clientName && <span className="block text-[10px] text-neutral-500">Cliente: {x.clientName}</span>}</td>
+                              <td className="py-2.5 pr-3 text-white">{x.name}</td>
                               <td className="py-2.5 pr-3 text-neutral-300">{x.qty}</td>
                               <td className="py-2.5 pr-3 text-white font-semibold whitespace-nowrap">{fmt(x.total)}</td>
-                              <td className="py-2.5 text-neutral-400">{x.type === 'consumo' ? 'Consumo · ' + bName(x.barberId) : (bName(x.barberId) || '—') + (x.method && x.method !== 'Efectivo' ? ' · ' + x.method : '')}</td>
-                              <td className="py-2.5 text-right whitespace-nowrap">
-                                <button type="button" onClick={() => setEditSale({ id: x.id, type: x.type, name: x.name, total: String(x.total), method: x.method || 'Efectivo', clientName: x.clientName || '' })} title="Modificar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-400 hover:text-white mr-1.5"><Pencil className="w-3.5 h-3.5" /></button>
-                                <button type="button" onClick={() => deleteSale(x)} title="Eliminar" className="p-1.5 rounded-lg border border-[#2b2822] text-neutral-500 hover:text-red-500 hover:border-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                              </td>
+                              <td className="py-2.5 text-neutral-400">{x.type === 'consumo' ? 'Consumo · ' + bName(x.barberId) : (bName(x.barberId) || '—')}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -4077,7 +3522,7 @@ function App() {
         {/* ===== CONFIGURACIÓN ===== */}
         {activeTab === 'config' && (
           <div className="space-y-6">
-          {role === 'tecnico' && <div className={CARD + ' space-y-3'}>
+          <div className={CARD + ' space-y-3'}>
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-white">Versión de la app</h2>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#d4af37] text-black">v{APP_VERSION}</span>
@@ -4091,18 +3536,18 @@ function App() {
                 </div>
               ))}
             </div>
-          </div>}
+          </div>
           {role === 'tecnico' && (
             <div className={CARD + ' space-y-3 border-red-500/30'}>
               <div>
                 <h2 className="text-white">Empezar desde cero</h2>
-                <p className="text-xs text-neutral-500 mt-1">Borra clientes, turnos, cobros, ventas y consumos, adelantos, gastos, caja y metas para que todas las estadísticas y porcentajes queden en 0. Se conservan el equipo, los servicios, el inventario, los usuarios y los horarios. Descargá un respaldo antes.</p>
+                <p className="text-xs text-neutral-500 mt-1">Borra clientes, turnos, cobros, ventas y consumos, gastos, caja y metas para que todas las estadísticas y porcentajes queden en 0. Se conservan el equipo, los servicios, el inventario, los usuarios y los horarios. Descargá un respaldo antes.</p>
               </div>
               <button type="button" onClick={() => {
                 if (role !== 'tecnico') return;
-                if (!confirm('Se borrarán clientes, turnos, cobros, ventas, adelantos, gastos, caja y metas. Esta acción no se puede deshacer. ¿Continuar?')) return;
+                if (!confirm('Se borrarán clientes, turnos, cobros, ventas, gastos, caja y metas. Esta acción no se puede deshacer. ¿Continuar?')) return;
                 if ((prompt('Para confirmar escribí CERO') || '').trim().toUpperCase() !== 'CERO') return alert('No se borró nada.');
-                setBookings([]); setPayments([]); setClients([]); setSales([]); setExpenses([]); setCash({}); setGoals({}); setAdvances([]);
+                setBookings([]); setPayments([]); setClients([]); setSales([]); setExpenses([]); setCash({}); setGoals({});
                 alert('Listo. Todo quedó en cero.');
               }} className="px-4 py-2.5 rounded-xl border border-red-600 text-red-400 hover:bg-red-500/10 text-sm font-semibold">Poner todo en cero</button>
             </div>
@@ -4600,6 +4045,90 @@ function App() {
         </div></div>
       )}
 
+      {payCheck && (() => {
+        const { bk, form } = payCheck;
+        const bkBarber = (barbers.find(x => x.id === bk.barberId) || {}).name || bk.barberName;
+        const payBarber = (barbers.find(x => x.id === form.barberId) || {}).name || '';
+        return (
+          <div className="fixed inset-0 z-[70] bg-black/85 flex items-center justify-center p-4" onClick={() => setPayCheck(null)}>
+            <div className="bg-[#141414] border border-[#2b2822] rounded-2xl p-5 sm:p-6 w-full max-w-md space-y-4" onClick={e => e.stopPropagation()}>
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-6 h-6 text-[#d4af37] shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="text-white">Verificá el barbero</h2>
+                  <p className="text-xs text-neutral-400 mt-1">El turno de <b className="text-white">{bk.clientName}</b> ({bk.date} · {bk.time}) estaba agendado con <b className="text-white">{bkBarber}</b>, pero lo estás cobrando a <b className="text-white">{payBarber}</b>. ¿Quién lo atendió?</p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <button type="button" onClick={() => resolvePayCheck('cobro')} className="w-full py-3 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Lo atendió {payBarber} · actualizar la agenda</button>
+                <button type="button" onClick={() => resolvePayCheck('agenda')} className="w-full py-3 rounded-xl border border-[#2b2822] text-sm text-neutral-200 hover:border-[#d4af37]">Lo atendió {bkBarber} · corregir el cobro</button>
+                <button type="button" onClick={() => setPayCheck(null)} className="w-full py-2.5 text-xs text-neutral-400 hover:text-white">Volver sin registrar</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {turnAsk && (
+        <div className="fixed inset-0 z-[70] bg-black/85 flex items-center justify-center p-4" onClick={() => setTurnAsk(null)}>
+          <div className="bg-[#141414] border border-[#2b2822] rounded-2xl p-5 sm:p-6 w-full max-w-md space-y-4" onClick={e => e.stopPropagation()}>
+            <div>
+              <h2 className="text-white">¿Qué pasó con este turno?</h2>
+              <p className="text-xs text-neutral-400 mt-1">{turnAsk.time} · {turnAsk.clientName} · {turnAsk.serviceNames}</p>
+            </div>
+            <div className="space-y-2">
+              <button type="button" onClick={() => { markAttended(turnAsk.id, true); setTurnAsk(null); }} className="w-full py-3 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Sí fue atendido (falta cobrar)</button>
+              <button type="button" onClick={() => { handleUpdateBookingStatus(turnAsk.id, 'Ausente'); setTurnAsk(null); }} className="w-full py-3 rounded-xl border border-[#2b2822] text-sm text-neutral-200 hover:border-white">No vino (ausente)</button>
+              <button type="button" onClick={() => { handleUpdateBookingStatus(turnAsk.id, 'Cancelado'); setTurnAsk(null); }} className="w-full py-3 rounded-xl border border-[#2b2822] text-sm text-neutral-200 hover:border-red-600 hover:text-red-400">Canceló el cliente</button>
+              <button type="button" onClick={() => setTurnAsk(null)} className="w-full py-2.5 text-xs text-neutral-400 hover:text-white">Volver</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dayCheckOpen && (() => {
+        const dates = [...new Set(unchargedBks.map(b => b.date))];
+        const closeDC = () => { markDayCheckSeen(); setDayCheckOpen(false); };
+        return (
+          <div className="fixed inset-0 z-[70] bg-black/85 flex items-center justify-center p-4" onClick={closeDC}>
+            <div className="bg-[#141414] border border-[#2b2822] rounded-2xl p-5 sm:p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-4" onClick={e => e.stopPropagation()}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-white">Turnos sin cobrar</h2>
+                  <p className="text-xs text-neutral-400 mt-1">{dayEnded ? 'Terminó la jornada. ' : ''}Confirmá qué pasó con cada turno para que no queden mal registrados.</p>
+                </div>
+                <button type="button" onClick={closeDC} className="text-neutral-500 hover:text-white text-lg leading-none" aria-label="Cerrar">×</button>
+              </div>
+              {unchargedBks.length === 0 && <p className="text-sm text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-3">Todo al día: no quedan turnos sin cobrar ni verificar.</p>}
+              {dates.map(d => (
+                <div key={d} className="space-y-2">
+                  <p className="text-xs uppercase tracking-wider text-[#d4af37]">{d === TODAY_STR ? 'Hoy · ' : ''}{d}</p>
+                  {unchargedBks.filter(b => b.date === d).map(b => (
+                    <div key={b.id} className="rounded-xl border border-[#2b2822] border-l-4 border-l-red-500 bg-red-500/5 p-3 space-y-2">
+                      <div className="flex justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white truncate">{b.time} · {b.clientName}</p>
+                          <p className="text-[11px] text-neutral-400 truncate">{b.serviceNames} · {(barbers.find(x => x.id === b.barberId) || {}).name}</p>
+                        </div>
+                        <span className="text-xs font-bold text-white shrink-0">{fmt(b.totalPrice)}</span>
+                      </div>
+                      {b.attended && <p className="text-[11px] text-emerald-400">✓ Ya marcado como atendido, falta cobrar</p>}
+                      <div className="flex gap-1.5">
+                        {canPay && <button type="button" onClick={() => { markAttended(b.id, true); pickBooking(b.id); setActiveTab('pagos'); closeDC(); }} className="flex-1 py-2 rounded-lg bg-[#d4af37] text-black text-xs font-semibold">Atendido · cobrar</button>}
+                        <button type="button" onClick={() => handleUpdateBookingStatus(b.id, 'Ausente')} className="flex-1 py-2 rounded-lg border border-[#2b2822] text-xs text-neutral-300 hover:border-white">No vino</button>
+                        <button type="button" onClick={() => handleUpdateBookingStatus(b.id, 'Cancelado')} className="flex-1 py-2 rounded-lg border border-[#2b2822] text-xs text-neutral-300 hover:border-red-600 hover:text-red-400">Canceló</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {typeof Notification !== 'undefined' && Notification.permission === 'default' && <button type="button" onClick={() => Notification.requestPermission().then(() => setNowTick(Date.now()))} className="w-full text-[11px] text-neutral-400 hover:text-white underline">Activar avisos del navegador</button>}
+              <button type="button" onClick={closeDC} className="w-full py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cerrar</button>
+            </div>
+          </div>
+        );
+      })()}
+
       {cierreOpen && (() => {
         const pays = payments.filter(x => !x.voided && x.date === TODAY_STR);
         const sls = sales.filter(x => x.date === TODAY_STR);
@@ -4632,14 +4161,8 @@ function App() {
                 <Row l="Total egresos" v={fmt(out)} strong />
               </div>
               <Row l="Resultado del día" v={fmt(inServ + inVenta + inCons - out)} strong />
-              {pend.length > 0 && (
-                <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 space-y-2">
-                  <p>Atención: quedan {pend.length} turnos de hoy sin cobrar ({fmt(pend.reduce((a, b) => a + b.totalPrice, 0))}). Al cerrar el día pasan a «Cancelado».</p>
-                  <button type="button" onClick={() => { if (confirm('Los ' + pend.length + ' turnos sin cobrar de hoy pasarán a Cancelado. ¿Cerrar el día?')) cancelUnpaidBookings(TODAY_STR, true); }} className="no-print px-3 py-1.5 rounded-lg border border-red-500/40 text-red-300 hover:bg-red-500/10 font-semibold">Cerrar día y cancelar pendientes</button>
-                </div>
-              )}
+              {pend.length > 0 && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">Atención: quedan {pend.length} turnos de hoy sin cobrar ({fmt(pend.reduce((a, b) => a + b.totalPrice, 0))}).</p>}
               <div className="flex gap-2 no-print">
-                <button onClick={() => { setCierreOpen(false); setReviewOpen(true); }} className="flex-1 py-2.5 rounded-xl border border-red-500/40 text-sm text-red-300 hover:bg-red-500/10">Revisar turnos</button>
                 <button onClick={() => window.print()} className="flex-1 py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Imprimir</button>
                 <button onClick={() => setCierreOpen(false)} className="flex-1 py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cerrar</button>
               </div>
@@ -4648,6 +4171,34 @@ function App() {
         );
       })()}
 
+      {fix && canVerify && (
+        <div className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4">
+          <form onSubmit={saveFix} className="bg-[#141414] border border-[#2b2822] rounded-2xl p-5 w-full max-w-md max-h-[88vh] overflow-y-auto space-y-3">
+            <h3 className="text-white text-sm">{fix.id ? 'Modificar servicio' : 'Cargar servicio de un día anterior'}</h3>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-xs text-neutral-400">Fecha<input type="date" max={TODAY_STR} value={fix.date} onChange={e => setFix({ ...fix, date: e.target.value })} className="w-full mt-1 bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-3 py-2 text-sm text-neutral-100 outline-none" /></label>
+              <label className="text-xs text-neutral-400">Hora<input type="time" value={fix.time} onChange={e => setFix({ ...fix, time: e.target.value })} className="w-full mt-1 bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-3 py-2 text-sm text-neutral-100 outline-none" /></label>
+            </div>
+            <label className="block text-xs text-neutral-400">Cliente<input list="fix-clients" value={fix.client} onChange={e => { const v = e.target.value; const c = clients.find(x => `${x.name} ${x.lastname || ''}`.trim() === v); setFix({ ...fix, client: v, clientId: c ? c.id : '', phone: c ? (c.phone || '') : fix.phone }); }} placeholder="Nombre y apellido" className="w-full mt-1 bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-3 py-2 text-sm text-neutral-100 outline-none" /></label>
+            <datalist id="fix-clients">{clients.map(c => <option key={c.id} value={`${c.name} ${c.lastname || ''}`.trim()}>{c.phone}</option>)}</datalist>
+            <label className="block text-xs text-neutral-400">Teléfono (opcional)<input type="tel" value={fix.phone} onChange={e => setFix({ ...fix, phone: e.target.value })} className="w-full mt-1 bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-3 py-2 text-sm text-neutral-100 outline-none" /></label>
+            <label className="block text-xs text-neutral-400">Barbero<select value={fix.barberId} onChange={e => setFix({ ...fix, barberId: e.target.value })} className="w-full mt-1 bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-3 py-2 text-sm text-neutral-100 outline-none">{barbers.filter(b => b.kind !== 'recepcion' || b.id === fix.barberId).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+            <div>
+              <p className="text-xs text-neutral-400 mb-1">Servicios</p>
+              <div className="flex flex-wrap gap-1.5">
+                {services.filter(x => !x.suspended || fix.serviceIds.includes(x.id)).map(x => <button type="button" key={x.id} aria-pressed={fix.serviceIds.includes(x.id)} onClick={() => toggleFixService(x.id)} className={`px-2.5 py-1.5 rounded-lg border text-xs ${fix.serviceIds.includes(x.id) ? 'bg-[#d4af37] text-black border-[#d4af37]' : 'border-[#2b2822] text-neutral-300'}`}>{x.name}</button>)}
+              </div>
+            </div>
+            <label className="block text-xs text-neutral-400">Precio total (Gs)<input type="number" min="1" value={fix.price} onChange={e => setFix({ ...fix, price: e.target.value })} className="w-full mt-1 bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-3 py-2 text-sm text-neutral-100 outline-none" /></label>
+            <label className="flex items-center gap-2 text-sm text-neutral-200"><input type="checkbox" checked={fix.paid} onChange={e => setFix({ ...fix, paid: e.target.checked })} />Ya fue cobrado</label>
+            {fix.paid && <label className="block text-xs text-neutral-400">Forma de pago<select value={fix.method} onChange={e => setFix({ ...fix, method: e.target.value })} className="w-full mt-1 bg-black border border-[#2b2822] focus:border-[#d4af37] rounded-lg px-3 py-2 text-sm text-neutral-100 outline-none">{['Efectivo', 'Transferencia', 'Tarjeta', ...(['Efectivo', 'Transferencia', 'Tarjeta'].includes(fix.method) ? [] : [fix.method])].map(m => <option key={m}>{m}</option>)}</select></label>}
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => setFix(null)} className="flex-1 py-2.5 rounded-lg border border-[#2b2822] text-sm text-neutral-300">Cancelar</button>
+              <button type="submit" className="flex-1 py-2.5 rounded-lg bg-[#d4af37] text-black text-sm font-semibold">Guardar</button>
+            </div>
+          </form>
+        </div>
+      )}
       {svcModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setSvcModal(null)}>
           <div className="bg-[#141414] border border-[#2b2822] w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl p-5 sm:p-6" onClick={e => e.stopPropagation()}>
@@ -4733,9 +4284,7 @@ function App() {
                   )}
                   {st.isRec && <div className="flex justify-between text-sm"><span className="text-neutral-400">Salario base (del período)</span><span className="font-semibold text-white">{fmt(st.base)}</span></div>}
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Parte del barbero</span><span className="font-semibold text-white">{fmt(st.share)}</span></div>
-                  <div className="flex justify-between text-sm"><span className="text-neutral-400">Comisión por ventas ({st.saleCount} × {fmt(SALE_COMMISSION)})</span><span className="font-semibold text-white">{fmt(st.saleComm)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Consumos (mercadería)</span><span className="font-semibold text-red-400">- {fmt(st.cons)}</span></div>
-                  <div className="flex justify-between text-sm"><span className="text-neutral-400">Adelantos</span><span className="font-semibold text-orange-400">- {fmt(st.adv)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-200 font-semibold">Neto del barbero</span><span className="font-bold text-emerald-400">{fmt(st.net)}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-neutral-400">Parte de la barbería</span><span className="font-semibold text-white">{fmt(st.total - st.share)}</span></div>
                 </div>
@@ -4752,134 +4301,6 @@ function App() {
           </div>
         );
       })()}
-
-      {forcePay && (() => {
-        const b = bookings.find(x => x.id === forcePay.id);
-        if (!b) return null;
-        return (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setForcePay(null)}>
-            <div className="bg-[#141414] border border-[#2b2822] w-full max-w-sm rounded-xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
-              <div>
-                <h3 className="text-white">Marcar como asistido y cobrado</h3>
-                <p className="text-xs text-neutral-500 mt-0.5">{b.clientName} · {b.date} {b.time} · {b.serviceNames}</p>
-              </div>
-              <p className="text-[11px] text-neutral-400 bg-black/30 border border-[#2b2822] rounded-lg px-3 py-2">El turno pasa a «Cobrado» y se registra el pago con la fecha del turno ({b.date}).</p>
-              <div><label className={LBL}>Monto cobrado (Gs.)</label><input type="number" min="0" inputMode="numeric" value={forcePay.amount} onChange={e => setForcePay({ ...forcePay, amount: e.target.value })} className={INP} /></div>
-              <div><label className={LBL}>Método de pago</label>
-                <div className="grid grid-cols-3 gap-2">{METHODS.map(m => <button key={m} type="button" onClick={() => setForcePay({ ...forcePay, method: m })} className={'py-2 rounded-xl text-xs border ' + (forcePay.method === m ? 'bg-[#d4af37] text-black border-[#d4af37] font-semibold' : 'border-[#2b2822] text-neutral-400')}>{m}</button>)}</div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setForcePay(null)} className="py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cancelar</button>
-                <button type="button" onClick={saveForcePay} className="py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Confirmar</button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {reviewOpen && (() => {
-        const today = localToday();
-        const pend = bookings.filter(b => b.date === today && b.status === 'Pendiente').sort((x, y) => x.time.localeCompare(y.time));
-        const mism = reviewMismatches(today);
-        const bn = (id) => (barbers.find(x => x.id === id) || {}).name || '';
-        return (
-          <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4" onClick={() => setReviewOpen(false)}>
-            <div className="bg-[#141414] border border-red-500/60 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:p-6 space-y-4" onClick={e => e.stopPropagation()}>
-              <div className="rounded-xl border border-red-500 bg-red-500/15 px-3 py-2.5">
-                <h2 className="text-red-300">Faltan 10 minutos para el cierre</h2>
-                <p className="text-xs text-red-300/80 mt-0.5">Confirmá las asistencias y revisá los montos. Lo que quede sin cobrar al cierre pasa a «Cancelado».</p>
-              </div>
-              <div className="space-y-2">
-                <p className="text-xs uppercase tracking-wider text-[#d4af37]">Turnos sin cobrar ({pend.length})</p>
-                {pend.map(b => (
-                  <div key={b.id} className="rounded-xl border border-[#2b2822] p-2.5 space-y-2">
-                    <div className="flex justify-between gap-3 text-sm"><span className="text-white truncate">{b.time} · {b.clientName}</span><span className="text-white font-semibold shrink-0">{fmt(b.totalPrice)}</span></div>
-                    <p className="text-[11px] text-neutral-500 truncate">{b.serviceNames} · {bn(b.barberId)}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {canPay && <button onClick={() => { pickBooking(b.id); setActiveTab('pagos'); setReviewOpen(false); }} className="px-2.5 py-1.5 rounded-lg bg-[#d4af37] text-black text-[11px] font-semibold">Cobrar</button>}
-                      <button onClick={() => { if (confirm('¿Confirmás que ' + b.clientName + ' no asistió (ausente)?')) handleUpdateBookingStatus(b.id, 'Ausente'); }} className="px-2.5 py-1.5 rounded-lg border border-amber-500/40 text-amber-300 text-[11px] font-semibold">Confirmar ausente</button>
-                      <button onClick={() => handleUpdateBookingStatus(b.id, 'Cancelado')} className="px-2.5 py-1.5 rounded-lg border border-[#2b2822] text-[11px] text-neutral-400 hover:text-red-400">Cancelar</button>
-                    </div>
-                  </div>
-                ))}
-                {pend.length === 0 && <p className="text-xs text-neutral-500">No quedan turnos sin cobrar.</p>}
-              </div>
-              <div className="space-y-2">
-                <p className="text-xs uppercase tracking-wider text-[#d4af37]">Montos que no coinciden ({mism.length})</p>
-                {mism.map(r => (
-                  <div key={r.b.id} className="rounded-xl border border-red-500/30 bg-red-500/5 p-2.5 text-xs space-y-0.5">
-                    <p className="text-white">{r.b.time} · {r.b.clientName} <span className="text-neutral-500">· {bn(r.b.barberId)}</span></p>
-                    <p className="text-neutral-400">Presupuesto: {fmt(r.b.totalPrice)} · Cobrado: {fmt(r.paid)} · <span className="text-red-400 font-semibold">{r.diff > 0 ? 'Sobran ' + fmt(r.diff) : 'Faltan ' + fmt(-r.diff)}</span></p>
-                  </div>
-                ))}
-                {mism.length === 0 && <p className="text-xs text-neutral-500">Los cobros coinciden con los presupuestos del día.</p>}
-              </div>
-              <button type="button" onClick={() => setReviewOpen(false)} className="w-full py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cerrar</button>
-            </div>
-          </div>
-        );
-      })()}
-
-      {editBk && editBkTotals && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditBk(null)}>
-          <div className="bg-[#141414] border border-[#2b2822] w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
-            <div>
-              <h3 className="text-white">Editar turno</h3>
-              <p className="text-xs text-neutral-500 mt-0.5">{editBk.clientName}</p>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><label className={LBL}>Fecha</label><input type="date" value={editBk.date} onChange={e => setEditBk({ ...editBk, date: e.target.value })} className={INP} /></div>
-              <div><label className={LBL}>Hora</label><input type="time" value={editBk.time} onChange={e => setEditBk({ ...editBk, time: e.target.value })} className={INP} /></div>
-            </div>
-            <div><label className={LBL}>Barbero</label>
-              <select value={editBk.barberId} onChange={e => setEditBk({ ...editBk, barberId: e.target.value })} className={INP}>{stylists.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-            </div>
-            <div>
-              <label className={LBL}>Servicios</label>
-              <div className="flex flex-wrap gap-2">
-                {services.filter(sv => !sv.suspended || editBk.serviceIds.includes(sv.id)).map(sv => {
-                  const on = editBk.serviceIds.includes(sv.id);
-                  return <button key={sv.id} type="button" onClick={() => setEditBk({ ...editBk, serviceIds: on ? editBk.serviceIds.filter(i => i !== sv.id) : [...editBk.serviceIds, sv.id] })} className={`px-3 py-2 rounded-xl text-xs border text-left ${on ? 'bg-[#d4af37] text-black border-[#d4af37] font-semibold' : 'border-[#2b2822] text-neutral-300 hover:border-[#d4af37]'}`}>{sv.name}<span className={`block text-[10px] ${on ? 'text-black/70' : 'text-neutral-500'}`}>{fmt(sv.price)} · {sv.duration} min</span></button>;
-                })}
-              </div>
-            </div>
-            <div className="flex justify-between gap-3 text-sm bg-black/30 border border-[#2b2822] rounded-xl px-3 py-2.5">
-              <span className="text-neutral-400">{editBk.time}{editBkTotals.duration ? ' – ' + editBkTotals.endTime : ''} · {editBkTotals.duration} min</span>
-              <span className="text-white font-semibold">{fmt(editBkTotals.price)}</span>
-            </div>
-            {editBk.status === 'Completado' && <p className="text-[11px] text-neutral-400 bg-black/30 border border-[#2b2822] rounded-lg px-3 py-2">Turno ya cobrado: el cambio de barbero, fecha o servicios también se aplica a sus pagos (los montos cobrados no cambian).</p>}
-            {editBkIssue && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{role === 'tecnico' ? 'Aviso: ' : 'Sin turno disponible: '}{editBkIssue}{role === 'tecnico' ? ' Como Técnico podés guardar igual.' : ''}</p>}
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setEditBk(null)} className="py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cancelar</button>
-              <button type="button" disabled={editBkHard || (!!editBkIssue && role !== 'tecnico')} onClick={saveEditBooking} className="py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold disabled:opacity-40">Guardar cambios</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {editSale && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditSale(null)}>
-          <div className="bg-[#141414] border border-[#2b2822] w-full max-w-sm rounded-xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-white">Modificar {editSale.type === 'consumo' ? 'consumo' : 'venta'}</h3>
-            <p className="text-xs text-neutral-500 -mt-2">{editSale.name}</p>
-            <div><label className={LBL}>Monto total (Gs.)</label><input type="number" min="0" inputMode="numeric" value={editSale.total} onChange={e => setEditSale({ ...editSale, total: e.target.value })} className={INP} /></div>
-            {editSale.type === 'venta' && (
-              <div><label className={LBL}>Cliente</label>
-                <input list="sale-clients" value={editSale.clientName || ''} onChange={e => setEditSale({ ...editSale, clientName: e.target.value })} placeholder="Nombre del cliente" autoComplete="off" className={INP} />
-              </div>
-            )}
-            {editSale.type === 'venta' && (
-              <div><label className={LBL}>Método de pago</label>
-                <div className="grid grid-cols-3 gap-2">{METHODS.map(m => <button key={m} type="button" onClick={() => setEditSale({ ...editSale, method: m })} className={'py-2 rounded-xl text-xs border ' + (editSale.method === m ? 'bg-[#d4af37] text-black border-[#d4af37] font-semibold' : 'border-[#2b2822] text-neutral-400')}>{m}</button>)}</div>
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setEditSale(null)} className="py-2.5 rounded-xl border border-[#2b2822] text-sm text-neutral-300 hover:text-white">Cancelar</button>
-              <button type="button" onClick={saveEditSale} className="py-2.5 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black text-sm font-semibold">Guardar</button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {receiptView && (
         <div className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4" onClick={() => setReceiptView(null)}>
