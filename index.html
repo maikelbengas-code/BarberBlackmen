@@ -112,7 +112,7 @@ input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-dat
 <body>
 <div id="root"></div>
 <script type="text/babel" data-presets="react">
-const { useState, useMemo, useEffect } = React;
+const { useState, useMemo, useEffect, useRef } = React;
 const LUCIDE = window.LucideReact || window.lucideReact || window['lucide-react'];
 const { ChevronDown, Calendar, Clock, User, Phone, Gift, PlusCircle, Search, CheckCircle, XCircle, MessageSquare, Copy, ExternalLink, Scissors, Users, TrendingUp, DollarSign, Filter, UserPlus, AlertTriangle, ChevronRight, Shield, Edit, Trash2, Check, Award, Sparkles, Percent, RefreshCw, Eye, Crown, Flame, Palette, Droplets, Lock, LogOut, Settings, UserCog, Wallet, Receipt, ImagePlus, Pencil, Package, LayoutDashboard } = LUCIDE;
 const MoreIcon = LUCIDE.Menu || LUCIDE.LayoutGrid || ChevronDown;
@@ -300,6 +300,11 @@ const SPANS = { hoy: 0, semana: 6, quincena: 14, mes: 29, ano: 364, todo: 99999 
 const inRange = (d, period) => { const diff = Math.floor((new Date(TODAY_STR) - new Date(d)) / 86400000); return diff >= 0 && diff <= SPANS[period]; };
 const toMin = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 const toHHMM = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+// Identidad de cliente para detectar turnos duplicados: nombre sin tildes ni espacios de más,
+// y teléfono por sus últimos 9 dígitos (0981 123 456 = +595 981 123456 = 981123456)
+const normPerson = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const phoneKey = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length > 5 ? d.slice(-9) : ''; };
+const samePhone = (a, b) => { const x = phoneKey(a), y = phoneKey(b); return x ? x === y : !!(a || '').trim() && (a || '').trim() === (b || '').trim(); };
 const addDays = (str, n) => { const d = new Date(str + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().split('T')[0]; };
 const compressImage = (file) => new Promise((res) => {
   const r = new FileReader();
@@ -1091,13 +1096,43 @@ function App() {
   };
 
   // Create Booking Action
-  const handleSaveBooking = (e) => {
+  const commitBookingAtomic = async (nb) => {
+    const ref = db.collection(STATE_COL).doc('bm_bookings');
+    const idc = { clientId: nb.clientId, name: nb.clientName, phone: nb.clientPhone, date: nb.date, time: nb.time, duration: nb.duration };
+    const st = toMin(nb.time), en = st + (Number(nb.duration) || 30);
+    try {
+      return await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const data = snap.exists ? snap.data() : null;
+        const cur = data && Array.isArray(data.value) ? data.value : bookings;
+        const dup = clientClash(idc, cur);
+        if (dup) return { ok: false, msg: clashMsg(dup) + '\n\nLa agenda se actualizó: otra persona acaba de reservarlo.' };
+        const bb = cur.find(b => b.barberId === nb.barberId && b.date === nb.date && b.status !== 'Cancelado' && toMin(b.time) < en && toMin(b.time) + (Number(b.duration) || 30) > st);
+        if (bb) return { ok: false, msg: `Sin turno disponible: ${nb.barberName} ya tiene un turno de ${bb.time} a ${bb.endTime || toHHMM(toMin(bb.time) + (Number(bb.duration) || 30))}. Elegí otra hora u otro barbero.` };
+        tx.set(ref, { value: [nb, ...cur], updatedAt: Date.now() }, { merge: true });
+        return { ok: true };
+      });
+    } catch (err) {
+      // Sin conexión con el servidor: se guarda en este dispositivo (ya pasó la validación local) y se sincroniza al reconectar
+      console.warn('No se pudo validar en el servidor, se guarda local', err);
+      return { ok: true, local: true };
+    }
+  };
+  const savingBookingRef = useRef(false);
+  const handleSaveBooking = async (e) => {
     e.preventDefault();
+    if (savingBookingRef.current) return;
     if (slotIssue || availabilityWarning) { alert('Sin turno disponible a esa hora para este servicio. Elegí otra hora u otro barbero.'); return; }
+
+    const idc = (isNewClientForm || !selectedClientId) ? { clientId: (clients.find(c => samePhone(c.phone, newClientData.phone)) || {}).id, name: `${newClientData.name || ''} ${newClientData.lastname || ''}`, phone: newClientData.phone }
+      : (() => { const c = clients.find(x => x.id === selectedClientId) || {}; return { clientId: c.id, name: `${c.name || ''} ${c.lastname || ''}`, phone: c.phone }; })();
+    const dup = clientClash({ ...idc, date: bookingDate, time: bookingTime, duration: computedTotals.duration });
+    if (dup) { alert(clashMsg(dup)); return; }
 
     let clientToUseId = selectedClientId;
     let clientNameStr = '';
     let clientPhoneStr = '';
+    let pendingNewClient = null;
 
     // If new client form filled
     if (isNewClientForm || !selectedClientId) {
@@ -1107,7 +1142,7 @@ function App() {
       }
 
       // Check duplicate phone
-      const existing = clients.find(c => c.phone.trim() === newClientData.phone.trim());
+      const existing = clients.find(c => samePhone(c.phone, newClientData.phone));
       if (existing) {
         clientToUseId = existing.id;
         clientNameStr = `${existing.name} ${existing.lastname}`;
@@ -1126,7 +1161,7 @@ function App() {
           visitsCount: 0,
           totalSpent: 0
         };
-        setClients([newC, ...clients]);
+        pendingNewClient = newC;
         clientToUseId = newC.id;
         clientNameStr = `${newC.name} ${newC.lastname}`;
         clientPhoneStr = newC.phone;
@@ -1157,7 +1192,14 @@ function App() {
       createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16)
     };
 
-    setBookings([newBooking, ...bookings]);
+    // Guardado atómico: se vuelve a validar contra la agenda REAL del servidor justo antes de guardar,
+    // para que dos recepcionistas (o dos pestañas) no puedan reservar al mismo cliente a la misma hora.
+    savingBookingRef.current = true;
+    let res;
+    try { res = await commitBookingAtomic(newBooking); } finally { savingBookingRef.current = false; }
+    if (!res.ok) { alert(res.msg); return; }
+    if (res.local) setBookings(prev => [newBooking, ...prev]);
+    if (pendingNewClient) setClients(prev => [pendingNewClient, ...prev]);
 
     // Format WhatsApp message
     const formattedDate = new Date(bookingDate + 'T00:00:00').toLocaleDateString('es-ES', {
@@ -1573,6 +1615,15 @@ function App() {
   }, [isAuthed, canVerify, dayCheckOpen, unchargedBks.length, dayCheckSeen, dayCheckKey, dayEnded]);
   const markAttended = (id, val = true) => setBookings(prev => prev.map(b => b.id === id ? { ...b, attended: val, attendedAt: val ? new Date().toISOString().replace('T', ' ').substring(0, 16) : '' } : b));
   const restoreAttended = (id) => { handleUpdateBookingStatus(id, 'Pendiente'); markAttended(id, true); };
+  // Un cliente no puede tener dos turnos a la vez (ni con otro barbero ni con el mismo)
+  const clientClash = ({ clientId, name, phone, date, time, duration, excludeId }, list = bookings) => {
+    if (!date || !time) return null;
+    const n = normPerson(name), pk = phoneKey(phone), st = toMin(time), en = st + (Number(duration) || 30);
+    return list.find(b => b.id !== excludeId && b.date === date && b.status !== 'Cancelado' && b.status !== 'Ausente'
+      && ((clientId && b.clientId === clientId) || (pk && phoneKey(b.clientPhone) === pk) || (n && n !== 'cliente' && normPerson(b.clientName) === n))
+      && toMin(b.time) < en && toMin(b.time) + (Number(b.duration) || 30) > st) || null;
+  };
+  const clashMsg = (b) => `${b.clientName} ya tiene un turno con ${b.barberName} de ${b.time} a ${b.endTime || toHHMM(toMin(b.time) + (Number(b.duration) || 30))}. No se puede reservar al mismo tiempo con otro barbero.`;
   const reassignBooking = (id, barberId) => setBookings(prev => prev.map(b => b.id === id ? { ...b, prevBarberId: b.barberId, barberId, barberName: (barbers.find(x => x.id === barberId) || {}).name || b.barberName } : b));
 
   // ===== Cargar o corregir servicios de días anteriores (técnico, admin y recepción) =====
@@ -1606,6 +1657,8 @@ function App() {
     const duration = same ? old.duration : chosen.reduce((a, x) => a + (x.duration || 30), 0);
     const serviceNames = same ? old.serviceNames : chosen.map(x => x.name).join(', ');
     const start = toMin(fix.time);
+    const dupC = clientClash({ clientId: client.id, name, phone: fix.phone, date: fix.date, time: fix.time, duration, excludeId: fix.id });
+    if (dupC) return alert(clashMsg(dupC));
     const clash = bookings.some(x => x.id !== fix.id && x.date === fix.date && x.barberId === fix.barberId && x.status !== 'Cancelado' && x.status !== 'Ausente' && toMin(x.time) < start + duration && toMin(x.time) + (Number(x.duration) || 0) > start);
     if (clash && !confirm('Ese barbero ya tiene un turno en ese horario. ¿Guardar igual?')) return;
     const wasPaid = !!old && old.status === 'Completado';
@@ -1688,6 +1741,12 @@ function App() {
     </div>
   );
 
+  const liveClash = (() => {
+    if (!bookingDate || !bookingTime) return null;
+    const c = clients.find(x => x.id === selectedClientId);
+    const idc = c ? { clientId: c.id, name: `${c.name} ${c.lastname || ''}`, phone: c.phone } : (newClientData && newClientData.phone ? { name: `${newClientData.name || ''} ${newClientData.lastname || ''}`, phone: newClientData.phone } : null);
+    return idc ? clientClash({ ...idc, date: bookingDate, time: bookingTime, duration: computedTotals.duration }) : null;
+  })();
   const slotIssue = useMemo(() => {
     if (!bookingDate || !bookingTime) return null;
     const sc = schedule[new Date(bookingDate + 'T12:00:00').getDay()];
@@ -4118,6 +4177,12 @@ function App() {
                     </div>
                   </div>
 
+                  {liveClash && (
+                    <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl flex items-start space-x-2 text-red-300 text-xs font-semibold">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{clashMsg(liveClash)}</span>
+                    </div>
+                  )}
                   {slotIssue && (
                     <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl flex items-start space-x-2 text-red-300 text-xs font-semibold">
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -4154,7 +4219,7 @@ function App() {
                   {/* SUBMIT BUTTON */}
                   <button
                     type="submit"
-                    disabled={!!(slotIssue || availabilityWarning)}
+                    disabled={!!(slotIssue || availabilityWarning || liveClash)}
                     className="disabled:opacity-40 disabled:cursor-not-allowed w-full py-4 rounded-xl bg-[#d4af37] hover:bg-[#e3c25b] text-black font-bold text-sm uppercase tracking-[0.2em] active:scale-[0.99] transition-all flex items-center justify-center space-x-2"
                   >
                     <CheckCircle className="w-5 h-5" />
