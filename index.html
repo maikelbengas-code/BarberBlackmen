@@ -636,7 +636,72 @@ const HBars = ({ rows }) => {
   );
 };
 
+// ===== Modo navideño en el acceso =====
+const XMAS_CSS = `
+.xm-page{position:relative;overflow:hidden;background:radial-gradient(90% 60% at 25% 45%,rgba(212,175,55,.16),transparent 70%),radial-gradient(120% 80% at 50% 0%,#14100a 0%,#000 70%)}
+.xm-page>.flex-1{position:relative;z-index:2}
+.xm-ad{text-align:center;width:100%}
+.xm-ad .xm-tree{display:block;margin:0 auto;height:140px}
+.xm-logo{position:relative;display:inline-block;margin-top:26px}
+.xm-hat{position:absolute;top:-22px;right:-18px;width:52px;transform:rotate(14deg);pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6))}
+.xm-ad h2{font-family:'Didot','Bodoni 72',Georgia,serif;font-weight:400;font-size:clamp(38px,11vw,76px);line-height:1.15;padding-bottom:4px;text-transform:none;letter-spacing:0;margin:6px 0 0;background:linear-gradient(100deg,#a8842c 20%,#fff3c4 40%,#d4af37 55%,#a8842c 80%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:xmShine 6s linear infinite}
+.xm-ad p{color:#e9e2d0;font-size:14px;margin-top:10px}
+.xm-ad small{display:block;color:#8f8672;font-size:12px;margin-top:6px}
+@keyframes xmShine{from{background-position:100% 0}to{background-position:-150% 0}}
+@media(min-width:1024px){.xm-ad .xm-tree{height:min(40vh,360px)}.xm-hat{top:-28px;right:-22px;width:66px}}
+.xm-page .xm-card{background:rgba(12,11,9,.82);border:1px solid rgba(212,175,55,.35);border-radius:20px;padding:28px 22px;box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 40px rgba(212,175,55,.08)}
+.xm-l{animation:xmTw 2.4s ease-in-out infinite}
+@keyframes xmTw{0%,100%{opacity:.3}50%{opacity:1}}
+.xm-star{animation:xmSt 3s ease-in-out infinite}
+@keyframes xmSt{0%,100%{filter:drop-shadow(0 0 3px #ffe39a)}50%{filter:drop-shadow(0 0 12px #ffe39a)}}
+.xm-snow{position:absolute;top:-8px;border-radius:50%;background:#fff;pointer-events:none;animation:xmFall linear infinite}
+@keyframes xmFall{from{transform:translate(0,0)}to{transform:translate(30px,110vh)}}
+.xm-wire{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-around;border-top:1px solid #4a3d18;z-index:1}
+.xm-wire span{width:6px;height:9px;border-radius:50%;background:#ffe39a;box-shadow:0 0 10px 3px rgba(255,205,90,.6)}
+`;
+// Árbol de luces: espiral sobre un cono
+const XMAS_DOTS = Array.from({ length: 150 }, (_, i) => {
+  const t = i / 149, a = t * Math.PI * 17, w = 6 + t * 76;
+  return { x: 100 + Math.cos(a) * w, y: 34 + t * 176 + Math.sin(a) * w * 0.14, r: 1.2 + (Math.sin(a) + 1) * 0.8, red: i % 11 === 5 };
+});
+// Compartido para todos los dispositivos; lo activa y desactiva solo el técnico
+const useXmas = () => {
+  const [on, setOn] = usePersist('bm_xmas', false);
+  return { on: on === true, setOn };
+};
+const XmasDecor = () => (
+  <div aria-hidden="true">
+    <style>{XMAS_CSS}</style>
+    <div className="xm-wire">{Array.from({ length: 18 }, (_, i) => <span key={i} className="xm-l" style={{ marginTop: i % 2 ? 12 : 5, animationDelay: (i % 3) * 0.6 + 's' }} />)}</div>
+    {Array.from({ length: 28 }, (_, i) => <span key={i} className="xm-snow" style={{ left: (i * 37) % 100 + '%', width: 2 + i % 3, height: 2 + i % 3, opacity: .2 + (i % 4) * .12, animationDuration: 9 + (i % 7) + 's', animationDelay: -(i * 1.1) + 's' }} />)}
+  </div>
+);
+const XmasAd = () => {
+  const year = Number(TODAY_STR.slice(0, 4)) + (TODAY_STR.slice(5, 7) === '12' ? 1 : 0);
+  return (
+    <div className="xm-ad">
+      <svg className="xm-tree" viewBox="0 0 200 232" role="img" aria-label="Árbol de Navidad de luces doradas">
+        {XMAS_DOTS.map((d, i) => <circle key={i} className="xm-l" cx={d.x} cy={d.y} r={d.r} fill={d.red ? '#e0353f' : i % 3 ? '#e8c35a' : '#fff1c2'} style={{ animationDelay: (i % 9) * 0.27 + 's' }} />)}
+        <path className="xm-star" d="M100 4l4 15 15 4-15 4-4 15-4-15-15-4 15-4z" fill="#ffe9a8" />
+        <ellipse cx="100" cy="224" rx="70" ry="4" fill="#d4af37" opacity=".22" />
+      </svg>
+      <h2>Feliz Navidad</h2>
+      <p>Y un próspero año nuevo {year}</p>
+      <div className="xm-logo">
+        <Logo className="h-24 lg:h-32" />
+        <svg className="xm-hat" viewBox="0 0 64 52" aria-hidden="true">
+          <path d="M8 40C12 18 26 6 40 8c10 2 16 10 18 22l-7 2c-2-7-5-10-9-10 3 6 6 12 7 18z" fill="#c8202f" />
+          <rect x="3" y="37" width="50" height="11" rx="5.5" fill="#fff" />
+          <circle cx="55" cy="33" r="7" fill="#fff" />
+        </svg>
+      </div>
+      <small>Blackmen Barbería · Vallemí</small>
+    </div>
+  );
+};
+
 function App() {
+  const xmas = useXmas();
   // Auth State
   const [isAuthed, setIsAuthed] = useState(false);
   const [loginUser, setLoginUser] = useState('');
@@ -2062,21 +2127,22 @@ function App() {
   if (!isAuthed) {
     const fieldCls = 'w-full bg-[#141414] border border-[#2b2822] focus:border-white rounded-xl pl-11 pr-4 py-3 text-sm text-neutral-100 placeholder-neutral-600 outline-none transition-all';
     return (
-      <div className="min-h-screen bg-black text-neutral-100 flex flex-col">
+      <div className={'min-h-screen text-neutral-100 flex flex-col ' + (xmas.on ? 'xm-page' : 'bg-black')}>
         <style>{GLOBAL_CSS}</style>
+        {xmas.on && <XmasDecor />}
         <div className="flex-1 grid lg:grid-cols-2">
-          <div className="hidden lg:flex flex-col justify-between p-12 border-r border-neutral-900" style={{ background: 'radial-gradient(ellipse at 50% 45%, rgba(212,175,55,0.09), transparent 65%)' }}>
+          <div className="hidden lg:flex flex-col justify-between p-12 " style={xmas.on ? undefined : { borderRight: '1px solid #171717', background: 'radial-gradient(ellipse at 50% 45%, rgba(212,175,55,0.09), transparent 65%)' }}>
             <p className="text-[11px] uppercase tracking-[0.3em] text-neutral-500">Sistema de gestión</p>
-            <div className="flex flex-col items-center text-center">
+            {xmas.on ? <XmasAd /> : <div className="flex flex-col items-center text-center">
               <Logo className="h-56" />
               <p className="mt-4 text-sm text-neutral-400 tracking-wide">Más que un corte, elevamos tu estilo</p>
-            </div>
+            </div>}
             <p className="text-xs text-neutral-600">Blackmen Barbería · Vallemí</p>
           </div>
 
           <div className="flex items-center justify-center p-6 sm:p-10">
-            <div className="w-full max-w-sm login-in">
-              <div className="lg:hidden flex justify-center mb-8"><Logo className="h-36" /></div>
+            <div className={'w-full max-w-sm login-in' + (xmas.on ? ' xm-card' : '')}>
+              <div className="lg:hidden flex justify-center mb-6">{xmas.on ? <XmasAd /> : <Logo className="h-36" />}</div>
               <h1 className="text-2xl text-white">Iniciar sesión</h1>
               <p className="text-sm text-neutral-500 mt-1 mb-8">Ingresá tu correo y contraseña para acceder al panel.</p>
 
@@ -3522,6 +3588,15 @@ function App() {
         {/* ===== CONFIGURACIÓN ===== */}
         {activeTab === 'config' && (
           <div className="space-y-6">
+          {role === 'tecnico' && (
+            <div className={CARD + ' flex items-center justify-between gap-3'}>
+              <div>
+                <h2 className="text-white">Modo navideño</h2>
+                <p className="text-[11px] text-neutral-500">{xmas.on ? 'Activado para todos' : 'Desactivado'} · se ve en la pantalla de acceso.</p>
+              </div>
+              <button type="button" onClick={() => { if (role === 'tecnico') xmas.setOn(!xmas.on); }} className="shrink-0 px-4 py-2 rounded-lg bg-[#d4af37] text-black text-xs font-semibold">{xmas.on ? 'Desactivar' : 'Activar'}</button>
+            </div>
+          )}
           <div className={CARD + ' space-y-3'}>
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-white">Versión de la app</h2>
