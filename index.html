@@ -644,10 +644,13 @@ const XMAS_CSS = `
 .xm-ad .xm-tree{display:block;margin:0 auto;height:140px}
 .xm-logo{position:relative;display:inline-block;margin-top:26px}
 .xm-hat{position:absolute;top:-22px;right:-18px;width:52px;transform:rotate(14deg);pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6))}
-.xm-ad h2{font-family:'Didot','Bodoni 72',Georgia,serif;font-weight:400;font-size:clamp(38px,11vw,76px);line-height:1.15;padding-bottom:4px;text-transform:none;letter-spacing:0;margin:6px 0 0;background:linear-gradient(100deg,#a8842c 20%,#fff3c4 40%,#d4af37 55%,#a8842c 80%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:xmShine 6s linear infinite}
+.xm-ad h2{font-family:'Didot','Bodoni 72',Georgia,serif;font-weight:400;font-size:clamp(38px,11vw,76px);line-height:1.15;padding-bottom:4px;text-transform:none;letter-spacing:0;margin:6px 0 0;background:linear-gradient(100deg,#d4af37 20%,#fff3c4 40%,#e8c35a 55%,#d4af37 80%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:xmShine 6s linear infinite}
 .xm-ad p{color:#e9e2d0;font-size:14px;margin-top:10px}
 .xm-ad small{display:block;color:#8f8672;font-size:12px;margin-top:6px}
 @keyframes xmShine{from{background-position:100% 0}to{background-position:-150% 0}}
+@media(max-width:1023px){.xm-ad .xm-tree{height:84px}.xm-ad h2{font-size:36px;margin-top:2px}.xm-ad p{margin-top:2px;font-size:13px}.xm-logo{margin-top:16px}.xm-logo img{height:56px}.xm-hat{top:-18px;right:-14px;width:40px}.xm-ad small{display:none}.xm-page .xm-card{padding:14px 16px}.xm-page .xm-card h1,.xm-page .xm-card h1+p{display:none}.xm-page .xm-card form>*+*{margin-top:12px}.xm-page .xm-card p.mt-10{margin-top:16px}.xm-page .flex-1>div{padding:24px 16px 16px}}
+.xm-ad small{display:none}
+@media(min-width:1024px) and (max-height:760px){.xm-page .xm-ad .xm-tree{height:30vh}.xm-page .xm-ad h2{font-size:56px}.xm-page .xm-logo img{height:88px}}
 @media(min-width:1024px){.xm-ad .xm-tree{height:min(40vh,360px)}.xm-hat{top:-28px;right:-22px;width:66px}}
 .xm-page .xm-card{background:rgba(12,11,9,.82);border:1px solid rgba(212,175,55,.35);border-radius:20px;padding:28px 22px;box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 40px rgba(212,175,55,.08)}
 .xm-l{animation:xmTw 2.4s ease-in-out infinite}
@@ -2208,16 +2211,16 @@ function App() {
       <header className="border-b border-[#2b2822] bg-black/90 backdrop-blur sticky top-0 z-30">
         <div className="flex items-stretch h-16 sm:h-20">
           {/* LOGO (alineado con la columna del menú) */}
-          <div className="flex items-center gap-3 px-4 md:px-0 md:w-56 md:shrink-0 md:justify-center">
-            <Logo className="h-12" />
-            <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#d4af37] text-black">CONTROL</span>
+          <div className="flex items-center gap-2 md:gap-3 min-w-0 pl-3 md:pl-0 md:w-56 md:shrink-0 md:justify-center">
+            <Logo className="h-10 md:h-12 max-w-[120px] md:max-w-none" />
+            <span className="hidden min-[400px]:inline text-xs font-semibold px-2 py-0.5 rounded bg-[#d4af37] text-black">CONTROL</span>
           </div>
 
-          <div className="flex-1 min-w-0 flex items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex-1 min-w-0 flex items-center justify-between gap-4 px-3 sm:px-6 lg:px-8">
             <p className="hidden md:block text-[10px] uppercase tracking-[0.3em] text-neutral-500 truncate">Gestión Interna de Barbería & Recepción WhatsApp</p>
 
             {/* USUARIO */}
-            <div className="flex items-center space-x-4 ml-auto">
+            <div className="flex items-center gap-2 md:gap-4 ml-auto">
               {canVerify && <button type="button" onClick={() => setDayCheckOpen(true)} title="Turnos sin cobrar" aria-label="Turnos sin cobrar" className="relative flex items-center justify-center p-2 rounded-lg border border-[#2b2822] hover:border-[#d4af37] text-neutral-200"><BellIcon className="w-5 h-5" />{unchargedBks.length > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">{unchargedBks.length}</span>}</button>}
               <label className="cursor-pointer" title="Cambiar mi foto de perfil">
                 <Avatar src={(me && me.photo) || ((barbers.find(b => me && b.id === me.barberId) || {}).photo)} name={me ? me.username : ''} size={42} />
@@ -2231,7 +2234,7 @@ function App() {
               <button onClick={() => setPwOpen(true)} title="Cambiar mi contraseña" className="hidden md:flex items-center gap-2 px-3 py-2 rounded-lg border border-[#2b2822] hover:border-[#d4af37] text-xs font-semibold text-neutral-200"><Lock className="w-4 h-4" /><span>Contraseña</span></button>
               <button onClick={logout} className="hidden md:flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 border border-red-600 text-xs font-semibold text-white"><LogOut className="w-4 h-4" /><span>Salir</span></button>
               {/* Celular: menú de tres rayas */}
-              <button type="button" onClick={() => { setUserMenuOpen(o => !o); tap(); }} aria-label="Menú de usuario" className="md:hidden flex items-center justify-center rounded-lg border border-[#2b2822] text-neutral-200"><MoreIcon className="w-6 h-6" /></button>
+              <button type="button" onClick={() => { setUserMenuOpen(o => !o); tap(); }} aria-label="Menú de usuario" className="md:hidden w-10 h-10 shrink-0 flex items-center justify-center rounded-lg border border-[#2b2822] text-neutral-200"><MoreIcon className="w-6 h-6" /></button>
             </div>
           </div>
         </div>
