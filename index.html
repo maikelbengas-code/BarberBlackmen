@@ -1429,9 +1429,10 @@ function App() {
         const duration = (sv && sv.duration) || 30;
         const now = new Date();
         const sc = schedule[new Date(pay.date + 'T12:00:00').getDay()];
-        let start = time ? toMin(time) : Math.max(0, now.getHours() * 60 + now.getMinutes() - duration);
-        // Sin hora indicada, se ubica dentro del horario de atención para que se vea en la agenda
-        if (!time && sc && sc.on) start = Math.max(toMin(sc.open), Math.min(start, toMin(sc.close) - duration));
+        // Sin hora indicada, el turno queda a la hora exacta en que se registra el cobro
+        let start = time ? toMin(time) : now.getHours() * 60 + now.getMinutes();
+        // Solo si el cobro cae fuera del horario de atención, se acomoda dentro para que se vea en la agenda
+        if (!time && sc && sc.on && (start < toMin(sc.open) || start >= toMin(sc.close))) start = Math.max(toMin(sc.open), Math.min(start, toMin(sc.close) - duration));
         const client = clients.find(c => normName(`${c.name} ${c.lastname || ''}`) === normName(name));
         nuevo = { id: `bk-${Date.now()}`, clientId: client ? client.id : '', clientName: name, clientPhone: client ? client.phone || '' : '', barberId: pay.barberId,
           barberName: (barbers.find(x => x.id === pay.barberId) || {}).name || '', serviceIds: sv ? [sv.id] : [], serviceNames: sv ? sv.name : (pay.concept || 'Corte'),
