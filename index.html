@@ -1120,7 +1120,7 @@ function App() {
     setSelectedClientId(client.id);
     setClientSearchQuery(`${client.name} ${client.lastname} (${client.phone})`);
     setIsNewClientForm(false);
-    if (client.preferredBarberId) {
+    if (client.preferredBarberId && stylists.some(b => b.id === client.preferredBarberId)) {
       setSelectedBarberId(client.preferredBarberId);
     }
   };
@@ -1213,7 +1213,8 @@ function App() {
       clientPhoneStr = existing.phone;
     }
 
-    const targetBarber = barbers.find(b => b.id === selectedBarberId);
+    const targetBarber = stylists.find(b => b.id === selectedBarberId);
+    if (!targetBarber) return alert('El barbero elegido no está en tu equipo. Elegí un barbero de la lista y volvé a confirmar.');
 
     const newBooking = {
       id: `bk-${Date.now()}`,
@@ -1665,7 +1666,7 @@ function App() {
       && ((clientId && b.clientId === clientId) || (pk && phoneKey(b.clientPhone) === pk) || (n && n !== 'cliente' && normPerson(b.clientName) === n))
       && toMin(b.time) < en && toMin(b.time) + (Number(b.duration) || 30) > st) || null;
   };
-  const clashMsg = (b) => `${b.clientName} ya tiene un turno con ${b.barberName} de ${b.time} a ${b.endTime || toHHMM(toMin(b.time) + (Number(b.duration) || 30))}. No se puede reservar al mismo tiempo con otro barbero.`;
+  const clashMsg = (b) => `${b.clientName} ya tiene un turno con ${b.barberName} de ${b.time} a ${b.endTime || toHHMM(toMin(b.time) + (Number(b.duration) || 30))}. No se puede reservar al mismo tiempo con otro barbero.` + (barbers.some(x => x.id === b.barberId) ? '' : '\n\n⚠ Ese turno quedó sin barbero válido (no aparece en la agenda). Entrá a Agenda > "Turnos sin barbero válido" para reasignarlo o eliminarlo.');
   const reassignBooking = (id, barberId) => setBookings(prev => prev.map(b => b.id === id ? { ...b, prevBarberId: b.barberId, barberId, barberName: (barbers.find(x => x.id === barberId) || {}).name || b.barberName } : b));
 
   // ===== Cargar o corregir servicios de días anteriores (técnico, admin y recepción) =====
@@ -1780,6 +1781,24 @@ function App() {
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#d4af37] bg-[#d4af37]/10 p-3.5">
       <p className="text-xs">{orphanPays.length} cobro(s) de Caja no figuran en la Agenda.</p>
       <button type="button" onClick={syncOrphans} className="px-3 py-2 rounded-lg bg-[#d4af37] text-black text-xs font-semibold">Pasar a la Agenda</button>
+    </div>
+  );
+
+  const ghostBookings = bookings.filter(b => b.status === 'Pendiente' && !stylists.some(x => x.id === b.barberId))
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const ghostBanner = ghostBookings.length > 0 && role !== 'barbero' && (
+    <div className="rounded-xl border border-red-500/60 bg-red-500/10 p-3.5 space-y-3">
+      <p className="text-xs text-red-200"><strong>{ghostBookings.length} turno(s) están asignados a un barbero que no existe en tu equipo</strong> y por eso no se ven en la grilla. Asignalos a un barbero o eliminalos.</p>
+      {ghostBookings.map(b => (
+        <div key={b.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-black/40 border border-[#2b2822] p-2.5">
+          <span className="text-xs text-neutral-200 flex-1 min-w-[180px]">{b.date.split('-').reverse().join('/')} · {b.time}–{b.endTime || ''} · <strong>{b.clientName}</strong> <span className="text-neutral-500">({b.barberName || 'sin barbero'})</span></span>
+          <select defaultValue="" onChange={e => { if (e.target.value) reassignBooking(b.id, e.target.value); }} className="bg-black border border-[#2b2822] rounded-lg px-2 py-1.5 text-xs text-neutral-100 outline-none">
+            <option value="">Asignar a…</option>
+            {stylists.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+          <button type="button" onClick={() => deleteBooking(b)} className="px-2.5 py-1.5 rounded-lg border border-red-500/60 text-red-300 text-xs">Eliminar</button>
+        </div>
+      ))}
     </div>
   );
 
@@ -2283,7 +2302,7 @@ function App() {
     if (!barbers.length) return;
     if (!stylists.some(b => b.id === selectedBarberId)) setSelectedBarberId((stylists[0] || barbers[0]).id);
     if (!stylists.some(b => b.id === payForm.barberId)) setPayForm(f => ({ ...f, barberId: (stylists[0] || barbers[0]).id }));
-  }, [barbers]);
+  }, [barbers, selectedBarberId, payForm.barberId]);
 
   const ALL_TABS = [
     { id: 'dashboard', label: 'Dashboard', short: 'Inicio', icon: LayoutDashboard },
@@ -2803,6 +2822,14 @@ function App() {
           const vb = role === 'barbero' ? barbers.filter(x => x.id === myBarberId) : agendaBarber === 'todos' ? stylists : stylists.filter(x => x.id === agendaBarber);
           const minDur = Math.max(5, Math.min(...services.map(x => x.duration || 30)));
           const dayB = bookings.filter(x => x.date === agendaDate && x.status !== 'Cancelado' && (role === 'barbero' ? x.barberId === myBarberId : (agendaBarber === 'todos' || x.barberId === agendaBarber)));
+          const orphans = bookings.filter(x => x.date >= TODAY_STR && x.status !== 'Cancelado' && x.status !== 'Ausente' && x.status !== 'Completado' && !barbers.some(y => y.id === x.barberId)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+          const fixOrphan = (b, barberId) => {
+            if (!barberId) return;
+            const st = toMin(b.time), en = st + (Number(b.duration) || 30);
+            const bb = bookings.find(x => x.id !== b.id && x.barberId === barberId && x.date === b.date && x.status !== 'Cancelado' && toMin(x.time) < en && toMin(x.time) + (Number(x.duration) || 30) > st);
+            if (bb) return alert('Ese barbero ya tiene un turno de ' + bb.time + ' a ' + (bb.endTime || toHHMM(toMin(bb.time) + (Number(bb.duration) || 30))) + '. Elegí otro barbero.');
+            reassignBooking(b.id, barberId);
+          };
           const sum = (arr) => arr.reduce((acc, x) => acc + x.totalPrice, 0);
           const paidD = dayB.filter(x => x.status === 'Completado');
           const dueD = dayB.filter(x => x.status === 'Pendiente');
@@ -2862,6 +2889,7 @@ function App() {
           return (
             <div className="space-y-5">
               {orphanBanner}
+              {ghostBanner}
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-white">Agenda y turnos</h2>
@@ -2896,6 +2924,26 @@ function App() {
                   );
                 })}
               </div>
+
+              {canHistory && orphans.length > 0 && (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 space-y-2.5">
+                  <p className="text-xs font-semibold text-red-300 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> Turnos sin barbero válido ({orphans.length})</p>
+                  <p className="text-[11px] text-red-200/80">Estos turnos están guardados con un barbero que no está en tu equipo, por eso no aparecen en la agenda pero bloquean al cliente. Reasignalos a un barbero o eliminalos.</p>
+                  {orphans.map(b => (
+                    <div key={b.id} className="flex flex-wrap items-center gap-2 bg-[#141414] border border-[#2b2822] rounded-lg p-2.5">
+                      <div className="flex-1 min-w-[180px]">
+                        <p className="text-xs text-white font-semibold">{b.clientName}</p>
+                        <p className="text-[11px] text-neutral-400">{new Date(b.date + 'T12:00:00').toLocaleDateString('es-PY')} · {b.time}{b.endTime ? '–' + b.endTime : ''} · {b.serviceNames} · barbero: {b.barberName || '—'}</p>
+                      </div>
+                      <select defaultValue="" onChange={e => { fixOrphan(b, e.target.value); e.target.value = ''; }} className="bg-[#141414] border border-[#2b2822] rounded-lg px-2 py-1.5 text-xs text-neutral-200 outline-none">
+                        <option value="">Reasignar a…</option>
+                        {stylists.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      </select>
+                      <button type="button" onClick={() => deleteBooking(b)} className="px-2.5 py-1.5 rounded-lg border border-red-500/60 text-red-300 text-xs">Eliminar</button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {role !== 'barbero' && (
                 <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
