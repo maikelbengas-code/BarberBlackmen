@@ -400,6 +400,47 @@ db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
 
 const STATE_COL = 'blackmen_state';
 
+const isIdList = (a) => Array.isArray(a) && a.every(x => x && typeof x === 'object' && x.id !== undefined && x.id !== null);
+
+// Aplica SOLO lo que cambió este dispositivo (altas, ediciones, bajas, comparando prev vs next)
+// sobre la lista que hay actualmente en el servidor, sin pisar lo que otros dispositivos agregaron.
+const mergeById = (cur, prev, next) => {
+  const pm = new Map(prev.map(x => [x.id, x])), nm = new Map(next.map(x => [x.id, x]));
+  const removed = new Set(), changed = new Map(), added = [];
+  pm.forEach((x, id) => { if (!nm.has(id)) removed.add(id); });
+  nm.forEach((x, id) => {
+    if (!pm.has(id)) added.push(x);
+    else if (JSON.stringify(pm.get(id)) !== JSON.stringify(x)) changed.set(id, x);
+  });
+  if (!removed.size && !changed.size && !added.length) return null;
+  const seen = new Set(), out = [];
+  cur.forEach(x => {
+    if (removed.has(x.id) || seen.has(x.id)) return;
+    seen.add(x.id);
+    out.push(changed.has(x.id) ? changed.get(x.id) : x);
+  });
+  const fresh = added.filter(x => !seen.has(x.id)).concat([...changed].filter(([id]) => !seen.has(id)).map(([, x]) => x));
+  return [...fresh, ...out];
+};
+
+const writeRemote = (key, prev, next) => {
+  const ref = db.collection(STATE_COL).doc(key);
+  const direct = () => ref.set({ value: next, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+  // Listas con id (turnos, clientes, cobros, ventas...): se combinan con el servidor dentro de una transacción
+  if (isIdList(prev) && isIdList(next) && next.length > 0) {
+    db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const d = snap.exists ? snap.data() : null;
+      const cur = d && isIdList(d.value) ? d.value : null;
+      if (!cur) { tx.set(ref, { value: next, updatedAt: Date.now() }, { merge: true }); return; }
+      const merged = mergeById(cur, prev, next);
+      if (merged) tx.set(ref, { value: merged, updatedAt: Date.now() }, { merge: true });
+    }).catch(direct); // sin conexión: se guarda como antes y se sincroniza al volver
+  } else {
+    direct();
+  }
+};
+
 const usePersist = (key, initial) => {
   const [uid, setUid] = useState(() => (auth.currentUser ? auth.currentUser.uid : ''));
   useEffect(() => auth.onAuthStateChanged(u => setUid(u ? u.uid : '')), []);
@@ -439,7 +480,7 @@ const usePersist = (key, initial) => {
     setV(prev => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       try { localStorage.setItem(key, JSON.stringify(next)); } catch (e) {}
-      db.collection(STATE_COL).doc(key).set({ value: next, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+      writeRemote(key, prev, next);
       return next;
     });
   };
@@ -1317,8 +1358,8 @@ function App() {
     if (b.status === 'Completado') {
       setClients(prev => prev.map(c => c.id === b.clientId ? { ...c, visitsCount: Math.max(0, (c.visitsCount || 0) - 1), totalSpent: Math.max(0, (c.totalSpent || 0) - b.totalPrice) } : c));
     }
-    setPayments(payments.filter(x => x.bookingId !== b.id));
-    setBookings(bookings.filter(x => x.id !== b.id));
+    setPayments(prev => prev.filter(x => x.bookingId !== b.id));
+    setBookings(prev => prev.filter(x => x.id !== b.id));
   };
 
   // --- STATS COMPUTATIONS ---
@@ -1671,7 +1712,7 @@ function App() {
     const bk = { ...(old || { createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16) }), id, clientId: client.id, clientName: name, clientPhone: client.phone || fix.phone.trim(),
       barberId: fix.barberId, barberName: (barbers.find(x => x.id === fix.barberId) || {}).name || '', serviceIds: [...fix.serviceIds], serviceNames, date: fix.date, time: fix.time, duration, endTime: toHHMM(start + duration), totalPrice: price,
       status: fix.paid ? 'Completado' : (old && !wasPaid ? old.status : 'Pendiente'), ...(old && old.barberId !== fix.barberId ? { prevBarberId: old.barberId } : {}) };
-    setBookings(old ? bookings.map(x => x.id === id ? bk : x) : [bk, ...bookings]);
+    setBookings(prev => old ? prev.map(x => x.id === id ? bk : x) : [bk, ...prev]);
     let list = isNew ? [client, ...clients] : clients;
     const bump = (cid, n, amount) => { list = list.map(c => c.id === cid ? { ...c, visitsCount: Math.max(0, (c.visitsCount || 0) + n), totalSpent: Math.max(0, (c.totalSpent || 0) + amount) } : c); };
     if (wasPaid) bump(old.clientId, -1, -old.totalPrice);
