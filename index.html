@@ -400,50 +400,123 @@ db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
 
 const STATE_COL = 'blackmen_state';
 
+// ===== SINCRONIZACIÓN SEGURA =====
+// Cada cambio se guarda primero en este dispositivo y en una "bandeja de salida" (outbox). Solo se borra de la bandeja
+// cuando el servidor CONFIRMÓ el guardado. Si falla (sin internet, sesión vencida, error), queda en cola, se reintenta solo
+// y la pantalla lo muestra. Mientras haya cambios pendientes, lo que llega del servidor NO pisa lo que hiciste.
+const clean = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v))); // Firestore rechaza campos "undefined"
+const SYNC = { subs: new Set(), pending: 0, error: '', lastOk: 0, busy: false };
+const syncEmit = () => SYNC.subs.forEach(f => { try { f(); } catch (e) {} });
+const OUTBOX_KEY = 'bm_outbox_v2';
+const loadOutbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '{}') || {}; } catch (e) { return {}; } };
+const saveOutbox = (o) => {
+  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(o)); } catch (e) {}
+  SYNC.pending = Object.values(o).reduce((a, e) => a + (e.full !== undefined ? 1 : (e.ops || []).length), 0);
+  syncEmit();
+};
 const isIdList = (a) => Array.isArray(a) && a.every(x => x && typeof x === 'object' && x.id !== undefined && x.id !== null);
 
-// Aplica SOLO lo que cambió este dispositivo (altas, ediciones, bajas, comparando prev vs next)
-// sobre la lista que hay actualmente en el servidor, sin pisar lo que otros dispositivos agregaron.
-const mergeById = (cur, prev, next) => {
+const diffOf = (prev, next) => {
   const pm = new Map(prev.map(x => [x.id, x])), nm = new Map(next.map(x => [x.id, x]));
-  const removed = new Set(), changed = new Map(), added = [];
-  pm.forEach((x, id) => { if (!nm.has(id)) removed.add(id); });
+  const removed = [], changed = [], added = [];
+  pm.forEach((x, id) => { if (!nm.has(id)) removed.push(id); });
   nm.forEach((x, id) => {
     if (!pm.has(id)) added.push(x);
-    else if (JSON.stringify(pm.get(id)) !== JSON.stringify(x)) changed.set(id, x);
+    else if (JSON.stringify(pm.get(id)) !== JSON.stringify(x)) changed.push(x);
   });
-  if (!removed.size && !changed.size && !added.length) return null;
+  return (removed.length || changed.length || added.length) ? { added, changed, removed } : null;
+};
+// Aplica un cambio de ESTE dispositivo sobre la lista del servidor, sin pisar lo que agregaron otros.
+const applyDiff = (cur, d) => {
+  const removed = new Set(d.removed || []), changed = new Map((d.changed || []).map(x => [x.id, x]));
   const seen = new Set(), out = [];
   cur.forEach(x => {
     if (removed.has(x.id) || seen.has(x.id)) return;
     seen.add(x.id);
     out.push(changed.has(x.id) ? changed.get(x.id) : x);
   });
-  const fresh = added.filter(x => !seen.has(x.id)).concat([...changed].filter(([id]) => !seen.has(id)).map(([, x]) => x));
+  const fresh = [];
+  (d.added || []).concat([...changed.values()]).forEach(x => { if (!seen.has(x.id) && !removed.has(x.id)) { seen.add(x.id); fresh.push(x); } });
   return [...fresh, ...out];
 };
+const overlayOutbox = (key, serverVal) => {
+  const e = loadOutbox()[key];
+  if (!e) return serverVal;
+  if (e.full !== undefined) return e.full;
+  if (isIdList(serverVal) && e.ops) return e.ops.reduce((acc, op) => applyDiff(acc, op), serverVal);
+  return serverVal;
+};
 
-const writeRemote = (key, prev, next) => {
-  const ref = db.collection(STATE_COL).doc(key);
-  const direct = () => ref.set({ value: next, updatedAt: Date.now() }, { merge: true }).catch(() => {});
-  // Listas con id (turnos, clientes, cobros, ventas...): se combinan con el servidor dentro de una transacción
-  if (isIdList(prev) && isIdList(next) && next.length > 0) {
-    db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      const d = snap.exists ? snap.data() : null;
-      const cur = d && isIdList(d.value) ? d.value : null;
-      if (!cur) { tx.set(ref, { value: next, updatedAt: Date.now() }, { merge: true }); return; }
-      const merged = mergeById(cur, prev, next);
-      if (merged) tx.set(ref, { value: merged, updatedAt: Date.now() }, { merge: true });
-    }).catch(direct); // sin conexión: se guarda como antes y se sincroniza al volver
+const queueWrite = (key, prev, next) => {
+  const ob = loadOutbox();
+  const e = ob[key] || {};
+  if (isIdList(prev) && isIdList(next)) {
+    const d = diffOf(prev, next);
+    if (!d) return;
+    const ops = e.ops || [];
+    const sig = JSON.stringify(d);
+    if (!ops.length || JSON.stringify(ops[ops.length - 1]) !== sig) ops.push(d); // evita duplicados si React repite la función
+    ob[key] = { ops, latest: clean(next) };
   } else {
-    direct();
+    if (JSON.stringify(prev) === JSON.stringify(next)) return;
+    ob[key] = { full: clean(next) };
+  }
+  saveOutbox(ob);
+  flushKey(key);
+};
+
+const inFlight = {};
+const flushKey = async (key) => {
+  if (inFlight[key]) return;
+  const e0 = loadOutbox()[key];
+  if (!e0) return;
+  inFlight[key] = true;
+  SYNC.busy = true; syncEmit();
+  const ref = db.collection(STATE_COL).doc(key);
+  try {
+    const nOps = e0.ops ? e0.ops.length : 0;
+    if (e0.full !== undefined) {
+      await ref.set({ value: clean(e0.full), updatedAt: Date.now() }, { merge: true });
+    } else {
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const d = snap.exists ? snap.data() : null;
+        let cur = d && isIdList(d.value) ? d.value : null;
+        if (!cur) { tx.set(ref, { value: clean(e0.latest || []), updatedAt: Date.now() }, { merge: true }); return; }
+        let out = cur;
+        e0.ops.forEach(op => { out = applyDiff(out, op); });
+        tx.set(ref, { value: clean(out), updatedAt: Date.now() }, { merge: true });
+      });
+    }
+    // Confirmado por el servidor: se quita de la bandeja solo lo que ya se envió
+    const ob = loadOutbox();
+    const cur = ob[key];
+    if (cur) {
+      if (e0.full !== undefined) { if (JSON.stringify(cur.full) === JSON.stringify(e0.full)) delete ob[key]; }
+      else { cur.ops = (cur.ops || []).slice(nOps); if (!cur.ops.length) delete ob[key]; }
+    }
+    saveOutbox(ob);
+    SYNC.error = ''; SYNC.lastOk = Date.now();
+  } catch (err) {
+    SYNC.error = (err && err.code) ? err.code : String((err && err.message) || err);
+    console.error('No se pudo guardar', key, err);
+  } finally {
+    inFlight[key] = false; SYNC.busy = false; syncEmit();
+    const left = loadOutbox()[key];
+    if (left && !SYNC.error) flushKey(key); // llegaron cambios nuevos mientras se enviaba
   }
 };
+const flushAll = () => Object.keys(loadOutbox()).forEach(flushKey);
+window.addEventListener('online', flushAll);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushAll(); });
+setInterval(flushAll, 15000);
+window.addEventListener('beforeunload', (ev) => { if (SYNC.pending > 0) { ev.preventDefault(); ev.returnValue = ''; } });
+setTimeout(() => { saveOutbox(loadOutbox()); flushAll(); }, 1500);
 
 const usePersist = (key, initial) => {
   const [uid, setUid] = useState(() => (auth.currentUser ? auth.currentUser.uid : ''));
   useEffect(() => auth.onAuthStateChanged(u => setUid(u ? u.uid : '')), []);
+  const [retry, setRetry] = useState(0);
   const [v, setV] = useState(() => {
     try {
       const s = localStorage.getItem(key);
@@ -455,37 +528,64 @@ const usePersist = (key, initial) => {
 
   useEffect(() => {
     const docRef = db.collection(STATE_COL).doc(key);
+    let timer = null;
     const unsub = docRef.onSnapshot(
       (snap) => {
         if (snap.exists) {
           const data = snap.data();
           if (data && 'value' in data) {
+            const merged = overlayOutbox(key, data.value); // lo pendiente de este equipo se mantiene encima
             setV(prev => {
-              const nextStr = JSON.stringify(data.value);
+              const nextStr = JSON.stringify(merged);
               if (JSON.stringify(prev) === nextStr) return prev;
               try { localStorage.setItem(key, nextStr); } catch (e) {}
-              return data.value;
+              return merged;
             });
           }
         } else {
-          docRef.set({ value: v, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+          docRef.set({ value: clean(v), updatedAt: Date.now() }, { merge: true }).catch((err) => { SYNC.error = err.code || 'error'; syncEmit(); });
         }
+        if (loadOutbox()[key]) flushKey(key);
       },
-      (err) => console.warn('Error escuchando Firestore en', key, err)
+      (err) => {
+        console.warn('Error escuchando Firestore en', key, err);
+        SYNC.error = 'lectura: ' + (err.code || 'error'); syncEmit();
+        timer = setTimeout(() => setRetry(r => r + 1), 5000); // reintenta la conexión sola
+      }
     );
-    return () => unsub();
-  }, [key, uid]);
+    return () => { unsub(); if (timer) clearTimeout(timer); };
+  }, [key, uid, retry]);
 
   const setPersisted = (updater) => {
     setV(prev => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       try { localStorage.setItem(key, JSON.stringify(next)); } catch (e) {}
-      writeRemote(key, prev, next);
+      queueWrite(key, prev, next);
       return next;
     });
   };
+  // Actualiza solo la pantalla de este equipo (cuando el servidor ya confirmó el guardado por otra vía)
+  const setLocalOnly = (updater) => setV(prev => {
+    const next = typeof updater === 'function' ? updater(prev) : updater;
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch (e) {}
+    return next;
+  });
 
-  return [v, setPersisted];
+  return [v, setPersisted, setLocalOnly];
+};
+
+// Indicador de estado de sincronización (esquina inferior izquierda)
+const SyncBadge = () => {
+  const [, force] = useState(0);
+  useEffect(() => { const f = () => force(n => n + 1); SYNC.subs.add(f); const t = setInterval(f, 5000); return () => { SYNC.subs.delete(f); clearInterval(t); }; }, []);
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  let cls = 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300', txt = '● Todo guardado en el servidor';
+  if (SYNC.error) { cls = 'bg-red-600/90 border-red-400 text-white'; txt = '⚠ No se está guardando en el servidor (' + SYNC.error + ') · tocá para reintentar'; }
+  else if (offline) { cls = 'bg-amber-500/90 border-amber-300 text-black'; txt = '⏳ Sin internet' + (SYNC.pending ? ' · ' + SYNC.pending + ' cambio(s) esperando' : ''); }
+  else if (SYNC.pending > 0 || SYNC.busy) { cls = 'bg-amber-500/90 border-amber-300 text-black'; txt = '⏳ Guardando ' + (SYNC.pending || '') + ' cambio(s)…'; }
+  return (
+    <button type="button" onClick={() => { SYNC.error = ''; syncEmit(); flushAll(); }} className={'fixed left-2 bottom-2 z-[60] px-2.5 py-1 rounded-full border text-[10px] font-semibold shadow-lg max-w-[92vw] text-left ' + cls}>{txt}</button>
+  );
 };
 
 const GLOBAL_CSS = `
@@ -982,7 +1082,7 @@ function App() {
   const [barbers, setBarbers] = usePersist('bm_barbers', INITIAL_BARBERS);
   const [services, setServices] = usePersist('bm_services_v3', INITIAL_SERVICES);
   const [clients, setClients] = usePersist('bm_clients', []);
-  const [bookings, setBookings] = usePersist('bm_bookings', []);
+  const [bookings, setBookings, setBookingsLocal] = usePersist('bm_bookings', []);
   const stylists = barbers.filter(b => b.kind !== 'recepcion');
 
   // Filter States for Statistics & History
@@ -1137,7 +1237,8 @@ function App() {
   };
 
   // Create Booking Action
-  const commitBookingAtomic = async (nb) => {
+  const commitBookingAtomic = async (nb0) => {
+    const nb = clean(nb0); // sin campos "undefined" (Firestore los rechaza y la reserva se perdía)
     const ref = db.collection(STATE_COL).doc('bm_bookings');
     const idc = { clientId: nb.clientId, name: nb.clientName, phone: nb.clientPhone, date: nb.date, time: nb.time, duration: nb.duration };
     const st = toMin(nb.time), en = st + (Number(nb.duration) || 30);
@@ -1151,12 +1252,20 @@ function App() {
         const bb = cur.find(b => b.barberId === nb.barberId && b.date === nb.date && b.status !== 'Cancelado' && toMin(b.time) < en && toMin(b.time) + (Number(b.duration) || 30) > st);
         if (bb) return { ok: false, msg: `Sin turno disponible: ${nb.barberName} ya tiene un turno de ${bb.time} a ${bb.endTime || toHHMM(toMin(bb.time) + (Number(bb.duration) || 30))}. Elegí otra hora u otro barbero.` };
         tx.set(ref, { value: [nb, ...cur], updatedAt: Date.now() }, { merge: true });
-        return { ok: true };
+        return { ok: true, saved: true };
       });
     } catch (err) {
-      // Sin conexión con el servidor: se guarda en este dispositivo (ya pasó la validación local) y se sincroniza al reconectar
-      console.warn('No se pudo validar en el servidor, se guarda local', err);
-      return { ok: true, local: true };
+      const code = (err && err.code) || '';
+      const netIssue = !navigator.onLine || ['unavailable', 'deadline-exceeded', 'cancelled', 'aborted'].includes(code);
+      if (netIssue) {
+        // Sin conexión: queda en la cola de salida de este equipo y se sube sola al volver internet
+        console.warn('Sin conexión con el servidor, la reserva queda en cola', err);
+        return { ok: true, local: true };
+      }
+      // Cualquier otro error (permisos, sesión vencida, tamaño, datos inválidos): NO se finge que quedó guardada
+      console.error('Error real al guardar la reserva', err);
+      SYNC.error = code || 'error'; syncEmit();
+      return { ok: false, msg: 'La reserva NO se guardó en el servidor (' + (code || (err && err.message) || 'error') + '). Revisá tu conexión o volvé a iniciar sesión y probá de nuevo. Si sigue igual, avisale al administrador con este código.' };
     }
   };
   const savingBookingRef = useRef(false);
@@ -1240,7 +1349,8 @@ function App() {
     let res;
     try { res = await commitBookingAtomic(newBooking); } finally { savingBookingRef.current = false; }
     if (!res.ok) { alert(res.msg); return; }
-    if (res.local) setBookings(prev => [newBooking, ...prev]);
+    if (res.local) setBookings(prev => prev.some(x => x.id === newBooking.id) ? prev : [newBooking, ...prev]);
+    else setBookingsLocal(prev => prev.some(x => x.id === newBooking.id) ? prev : [clean(newBooking), ...prev]);
     if (pendingNewClient) setClients(prev => [pendingNewClient, ...prev]);
 
     // Format WhatsApp message
@@ -4828,7 +4938,7 @@ function App() {
   );
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+ReactDOM.createRoot(document.getElementById('root')).render(<><App /><SyncBadge /></>);
 </script>
 </body>
 </html>
